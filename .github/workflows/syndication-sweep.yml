@@ -27,7 +27,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
+          # without check-latest, setup-node settles for the older 26.x on the
+          # runner image, which can trail a security release by weeks
           node-version: "26"
+          check-latest: true
           cache: "npm"
 
       - run: npm ci
