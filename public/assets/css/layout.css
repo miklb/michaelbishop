@@ -26,8 +26,21 @@ h1 {
   padding-inline: 0;
   padding-block: 0 var(--space-3xs);
   display: flex;
-  align-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0 var(--space-xs);
   justify-content: space-between;
+}
+
+/* At body size the links are wider than a phone. The small mono size fits them
+   on one row from 360px up; the padding keeps them tall enough to tap. */
+@media (max-width: 499.98px) {
+  .main-nav ul {
+    font-size: var(--font-size--2);
+  }
+  .main-nav a {
+    display: block;
+    padding-block: var(--space-3xs);
+  }
 }
 
 @media (min-width: 500px) {
