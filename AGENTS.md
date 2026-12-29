@@ -59,7 +59,7 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   `scripts/new-note.js` and the Bridgy link conventions; build with
   `app/build.sh` (CLT only, no Xcode). See `app/README.md`.
 - **Micropub** (`micropub/`): a separate Worker, `michaelbishop-micropub`, that
-  commits notes, replies and articles to `main` from any Micropub client.
+  commits notes, replies, articles and galleries to `main` from any Micropub client.
   Create only: edits and deletes are refused. It writes the same files as
   QuickPost and `scripts/new-article.js`, so keep all of them in sync.
   Tests: `npm run test:micropub`. Workers Builds does not deploy it; use
@@ -77,6 +77,8 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
     only `accessToken()` in `auth.js` may refresh.
   - A create answers 202, not 201: the page exists about a minute later. The
     client polls `q=live&url=…`, our own addition to Micropub, to know when.
+  - `mp-channel` picks where a post goes: `photos` or `prints` makes a gallery,
+    which needs a title and a photo. Leave it out and photos stay in a note.
   - It doesn't use `@benjifs/micropub`, which can't verify those tokens, logs
     request bodies, and sends no `User-Agent`, which GitHub rejects from Workers.
 - **Photos** have one shape for every post type, galleries included: a
@@ -90,13 +92,21 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
     photo without it. It reaches Bluesky and the fediverse through the `alt` of
     each `u-photo`. Bridgy posts the first four photos to Bluesky.
   - `storePhoto()` strips location and camera data itself, whatever sent it.
+- **Galleries** are posts in `content/photos/` or `content/prints/`, listed at
+  `/photos/` and `/prints/`. A single print is a gallery of one. A room joins the
+  menu when it has its first post (`_includes/header.njk`), and the first photo
+  is the cover. `public/assets/js/photos.js` opens photos large.
+  - A gallery given a date of its own is older work, so it gets no Bridgy links
+    and stays on the site: Bridgy Fed ignores posts more than two weeks old.
+  - With more than four photos, the Bluesky post links back to the gallery.
 - **Dates must be explicit in frontmatter.** Workers Builds uses a shallow
   clone, so 11ty's `"git Created"` / `"git Last Modified"` silently resolve to
   build time in production (every post dated "today"). The `"git Created"`
   defaults in `content/*/*.json` are a local-only fallback — every committed
   post carries a real `date:`, the note scaffolder and snippets stamp one, and
   never rely on git dates for anything user-visible.
-- **Post types**: `content/notes/`, `content/replies/`, `content/articles/`.
+- **Post types**: `content/notes/`, `content/replies/`, `content/articles/`,
+  `content/photos/`, `content/prints/`.
   Microformats2 (`h-entry`) + Bridgy Fed / Bridgy Bluesky. Reply context and
   Bridgy content-separation live in `_includes/layouts/article.njk`
   (see `PORTING-GUIDE.md`).
@@ -177,9 +187,6 @@ npm run dev:cf                                  # 11ty watch + wrangler dev
   *replace* the card with an image post (embed precedence in granary's
   `from_as1`). When #1195 lands, thumbnails start working with no changes here.
 - **Content backfill** — importing/normalizing older posts.
-- **Photo galleries from Apple Photos** — publishing image sets from the user's
-  Apple Photos library. An album is one post in `content/photos/` with many
-  `photos:`; the storage, sizes, layout and metadata stripping already exist
-  (see Photos above). Left to do: the rooms, listed in `REDESIGN-NOTES.md`, and
-  an importer.
+- **An Apple Photos importer**, only if picking photos in the client proves too
+  slow for big albums. It should send them through the Worker's `/media`.
 

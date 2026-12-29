@@ -14,44 +14,12 @@ Two earlier attempts are dead ends worth not repeating: the 2026-06-30 washi/
 hanko re-skin (simulated paper texture in the chrome; never committed) and
 anything that puts the drop shadows back.
 
-## Held back from the reskin merge (2026-10-06)
-
-The design shipped to `main` without the Prints and Photos rooms, which had
-no content to put in them. The machinery is merged and dormant — turning them
-back on is:
-
-1. Re-add `"prints", "photos"` to the collections loop in `eleventy.config.js`.
-2. Restore `content/pages/prints.md` and `content/pages/photos.md`
-   (`git show redesign/ink-and-ledger:content/pages/prints.md`), which also
-   restores their nav entries via `eleventyNavigation`.
-3. Point the home-page bio's "gyotaku" link back at `/prints/` — it currently
-   goes to the Lasting Impressions article, since `/prints/` would 404.
-
-4. Move them to the `photos:` list that notes use (`_config/photos.js`), whose
-   files are in R2, not this repo. `gallery.njk` and `entry.njk` still read the
-   old single `photo:` path: add `photoHtml` as a filter and give it
-   `photos[0]`. `scripts/new-print.js` still writes `photo:` and commits the
-   image: have it store the image with `storePhoto()` and ask for alt text (it
-   uses the title).
-
-Still in place and needing nothing: `content/prints/prints.json`, `content/photos/photos.json`,
-`_includes/layouts/gallery.njk`, `public/assets/css/gallery.css`, and
-prints/photos in `SYNDICATABLE` plus the syndicate workflow pathspec.
-
-The backfilled sheepshead print and its image were removed with the rooms;
-`git show redesign/ink-and-ledger:content/prints/sheepshead-december.md`
-brings it back.
-
 ## Open
 
 ### Decide
 - **`he/him · Tampa, FL`** in the h-card masthead is pitched very quiet —
   `--font-size--1`, mono, `--text2`, inline after the name. Either give it its
   own line or fold it back into the bio sentence.
-- **The backfilled print.** `content/prints/sheepshead-december.md` was created
-  to exercise the pipeline, then re-dated to the print's real date (2022-12-22)
-  and stripped of its Bridgy anchors so it would not announce itself as new.
-  Keep it, re-date it, or delete it (and `content/img/prints/sheepshead-december.jpg`).
 - **Home page copy** in `content/index.html` was edited: the executive-chef /
   throughline line folded in, `gyotaku` linked to `/prints/`, the bare
   tampamonitor.com URL turned into a link, and the standalone `tampa, fl` and
@@ -88,21 +56,13 @@ brings it back.
   carry entry-level `u-photo`; notes stay correctly nameless.
 
 ### Prints / photos
-- **The first real syndication is unverified.** A print's hidden
-  `e-bridgy-bluesky-content` override now contains the whole `<picture>`, so
-  `u-photo` appears twice in the entry. Whether granary reads that as one image
-  or two only shows up on a live post. For the first print, run with
-  `--no-syndicate`, check the live page, then add the two Bridgy anchors and
-  commit again so the first syndication is deliberate.
-- **`/photos` is an empty room.** Same intake path (`npm run print -- <file>
-  "Title" --photo`), nothing posted yet.
 - **Older originals still carry EXIF.** `content/img/` holds committed images
   with Apple camera metadata (`cardinals-feeding.jpeg`, `sheepshead-12-23.jpeg`
-  and others). New prints and photos go through sharp and come out clean, but
-  the existing ones were never stripped — and they are in a public repo.
+  and others). New prints and photos come out clean, but the existing ones were
+  never stripped — and they are in a public repo.
 - **The OG card script ignores prints.** `scripts/generate-og-images.js`
-  hard-codes `content/articles`, which is fine: a print's `meta.img` points at
-  the print itself. Worth knowing if prints ever need generated cards.
+  hard-codes `content/articles`, which is fine: a gallery's `meta.img` is
+  its cover. Worth knowing if prints ever need generated cards.
 
 ### Content hygiene (pre-existing, unrelated to the design)
 - `content/notes/gyotaku_updates_3-15.md` — a stray `"` in the `<img>` tag makes
