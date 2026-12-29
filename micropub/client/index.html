@@ -32,11 +32,11 @@
     <label data-for="reply" hidden><span>Replying to</span>
       <input class="line" name="replyTo" type="url" required inputmode="url" pattern="https?://.+" placeholder="https://" autocapitalize="off" autocorrect="off" spellcheck="false">
     </label>
-    <fieldset class="rooms" data-for="gallery" hidden>
-      <legend>Goes in</legend>
+    <div class="rooms" role="radiogroup" aria-labelledby="goes-in" data-for="gallery" hidden>
+      <span id="goes-in">Goes in</span>
       <label><input type="radio" name="room" value="photos" checked>Photos</label>
       <label><input type="radio" name="room" value="prints">Prints</label>
-    </fieldset>
+    </div>
     <label data-for="article gallery" hidden><span>Title</span>
       <input class="line title" name="title" required enterkeyhint="next">
     </label>

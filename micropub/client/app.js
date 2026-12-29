@@ -47,6 +47,8 @@ function showKind() {
   content.placeholder = gallery ? 'Anything to say about it?' : 'What’s on your mind?';
   content.required = !gallery && photos().length === 0;
   photoInput.required = gallery && photos().length === 0;
+  // Safari shows today's date in an empty date field, as if it were filled in.
+  date.classList.toggle('empty', !date.value);
   // Old work posted now isn't news.
   targets.hidden = gallery && date.value !== '';
 }
