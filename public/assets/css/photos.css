@@ -2,6 +2,7 @@
    a row follows its --ratio (width ÷ height), which _config/photos.js sets. */
 
 .photos {
+  --row: clamp(12rem, 22vw, 15rem);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -10,10 +11,10 @@
 }
 
 .photos img {
-  flex: var(--ratio) 1 calc(var(--ratio) * 12rem);
+  flex: var(--ratio) 1 calc(var(--ratio) * var(--row));
   min-inline-size: 0;
   /* A last photo left on a row by itself doesn't fill it. */
-  max-inline-size: calc(var(--ratio) * 30rem);
+  max-inline-size: calc(var(--ratio) * var(--row) * 2.5);
   margin: 0;
 }
 
@@ -25,4 +26,88 @@
    date goes above, as it does on a phone, and they get all of it. */
 .single-post:has(.photos) {
   display: block;
+}
+
+/* One photo at a time, over the page: public/assets/js/photos.js. */
+.photos [role="button"] {
+  cursor: zoom-in;
+}
+
+:root:has(.viewer[open]) {
+  overflow: hidden;
+}
+
+.viewer {
+  inline-size: 100vw;
+  block-size: 100dvh;
+  max-inline-size: none;
+  max-block-size: none;
+  padding: 0;
+  border: 0;
+  background: #101113;
+  color: #EDE8DE;
+}
+
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.viewer__strip {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.viewer__strip img {
+  flex: 0 0 100%;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  object-fit: contain;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.viewer__bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding-block-end: env(safe-area-inset-bottom);
+  font-family: var(--site-font-family-mono);
+  font-size: var(--font-size--2);
+}
+
+.viewer__count {
+  min-inline-size: 5rem;
+  text-align: center;
+}
+
+.viewer button {
+  min-inline-size: 3rem;
+  min-block-size: 3rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-0);
+  cursor: pointer;
+}
+
+.viewer button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.viewer--one :is([data-step], .viewer__count) {
+  visibility: hidden;
+}
+
+.viewer__close {
+  position: absolute;
+  inset-inline-end: 0;
 }

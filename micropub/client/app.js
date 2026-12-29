@@ -1,5 +1,5 @@
 import { accessToken, finishSignIn, isSignedIn, SignedOut, signOut, startSignIn } from './auth.js';
-import { forgetPicture, keepPicture, recallPicture, shrink } from './photos.js';
+import { forgetPicture, keepPicture, recallPicture, shrink, thumbnail } from './photos.js';
 
 const ENDPOINT = '/micropub';
 const MEDIA_ENDPOINT = '/media';
@@ -10,15 +10,17 @@ const form = document.querySelector('form');
 const button = document.querySelector('#post');
 const signOutButton = document.querySelector('#sign-out');
 const message = document.querySelector('#message');
-const { kind, content, title, summary, replyTo, fediverse, bluesky } = form.elements;
+const targets = document.querySelector('.targets');
+const { kind, room, content, title, summary, date, replyTo, fediverse, bluesky } = form.elements;
 
 // --- Draft -----------------------------------------------------------------
 
-const fields = { content, title, summary, replyTo };
+const fields = { content, title, summary, date, replyTo };
 let draft = JSON.parse(localStorage.getItem('draft') ?? '{}');
 
 function showDraft() {
   kind.value = draft.kind ?? 'note';
+  room.value = draft.room ?? 'photos';
   for (const [name, field] of Object.entries(fields)) field.value = draft[name] ?? '';
   fediverse.checked = draft.fediverse ?? true;
   bluesky.checked = draft.bluesky ?? true;
@@ -34,19 +36,26 @@ function saveDraft(changes) {
 const edited = () => saveDraft({ published: undefined });
 
 function showKind() {
-  form.dataset.kind = kind.value;
-  // Disabled fields are neither checked nor sent.
-  replyTo.disabled = kind.value !== 'reply';
-  title.disabled = kind.value !== 'article';
-  summary.disabled = kind.value !== 'article';
-  // Replies are never sent to the fediverse (see article.njk).
-  fediverse.disabled = kind.value === 'reply';
+  // data-for lists the kinds something is for. Replies are never sent to the
+  // fediverse (see article.njk).
+  for (const part of form.querySelectorAll('[data-for]')) {
+    part.hidden = !part.dataset.for.split(' ').includes(kind.value);
+    // Disabled fields are neither checked nor sent.
+    for (const field of part.querySelectorAll('input')) field.disabled = part.hidden;
+  }
+  const gallery = kind.value === 'gallery';
+  content.placeholder = gallery ? 'Anything to say about it?' : 'What’s on your mind?';
+  content.required = !gallery && photos().length === 0;
+  photoInput.required = gallery && photos().length === 0;
+  // Old work posted now isn't news.
+  targets.hidden = gallery && date.value !== '';
 }
 
 form.addEventListener('input', () => {
   showKind();
   saveDraft({
     kind: kind.value,
+    room: room.value,
     ...Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.value])),
     fediverse: fediverse.checked,
     bluesky: bluesky.checked,
@@ -71,17 +80,21 @@ const photoTemplate = document.querySelector('#photo');
 // phone until the post is sent; url is set once the server has one, so trying
 // again doesn't send it twice.
 const photos = () => draft.photos ?? [];
-const pictures = new Map(); // id → Blob
+const pictures = new Map(); // id → { full, small }, both Blobs
 
 function showPhotos() {
   for (const img of photoList.querySelectorAll('img')) URL.revokeObjectURL(img.src);
   photoList.replaceChildren(
-    ...photos().map((photo) => {
+    ...photos().map((photo, i) => {
       const item = photoTemplate.content.cloneNode(true).firstElementChild;
-      item.querySelector('img').src = URL.createObjectURL(pictures.get(photo.id));
+      item.querySelector('img').src = URL.createObjectURL(pictures.get(photo.id).small);
       const alt = item.querySelector('.alt');
       alt.value = photo.alt;
       alt.addEventListener('input', () => (photo.alt = alt.value)); // the form's listener saves it
+      const cover = item.querySelector('.cover');
+      cover.disabled = i === 0;
+      if (i === 0) cover.textContent = 'Cover';
+      cover.addEventListener('click', () => setPhotos([photo, ...photos().filter((other) => other !== photo)]));
       item.querySelector('.remove').addEventListener('click', () => {
         forgetPicture(photo.id);
         setPhotos(photos().filter((other) => other !== photo));
@@ -89,7 +102,7 @@ function showPhotos() {
       return item;
     }),
   );
-  content.required = photos().length === 0;
+  showKind();
 }
 
 function setPhotos(changed) {
@@ -100,15 +113,18 @@ function setPhotos(changed) {
 
 async function addPhoto(file) {
   const id = crypto.randomUUID();
-  const picture = await shrink(file);
-  pictures.set(id, picture);
-  await keepPicture(id, picture);
+  const full = await shrink(file);
+  pictures.set(id, { full, small: await thumbnail(full) });
+  await keepPicture(id, full);
   setPhotos([...photos(), { id, alt: '' }]);
 }
 
 async function restorePhotos() {
-  const found = await Promise.all(photos().map(({ id }) => recallPicture(id)));
-  const kept = photos().filter(({ id }, i) => found[i] && pictures.set(id, found[i]));
+  for (const { id } of photos()) {
+    const full = await recallPicture(id);
+    if (full) pictures.set(id, { full, small: await thumbnail(full) });
+  }
+  const kept = photos().filter(({ id }) => pictures.has(id));
   if (kept.length < photos().length) {
     show('A photo in your draft was lost. Please add it again.');
     message.classList.add('error');
@@ -121,15 +137,14 @@ photoInput.addEventListener('change', async () => {
   const files = [...photoInput.files];
   photoInput.value = ''; // so that the same photo can be picked again
   busy();
-  show('');
+  let failure;
   // One at a time: several full-size photos at once can exhaust a phone.
-  for (const file of files) {
-    try {
-      await addPhoto(file);
-    } catch (error) {
-      showError(error);
-    }
+  for (const [i, file] of files.entries()) {
+    show(`Getting photos ready… ${i + 1} of ${files.length}`);
+    await addPhoto(file).catch((error) => (failure ??= error));
   }
+  show('');
+  if (failure) showError(failure);
   showSession();
   photoList.querySelector('.alt:placeholder-shown')?.focus();
 });
@@ -138,19 +153,23 @@ async function sendPhotos() {
   let sent = 0;
   const progress = () => photos().length > 0 && show(`Sending photos… ${sent} of ${photos().length}`);
   progress();
-  // Lets the rest finish if one fails, so only that one is sent next time.
-  const results = await Promise.allSettled(
-    photos().map(async (photo) => {
-      if (!photo.url) {
-        const body = new FormData();
-        body.set('file', pictures.get(photo.id), 'photo.jpg');
-        photo.url = await locationOf(await micropub(MEDIA_ENDPOINT, { method: 'POST', body }));
-        saveDraft({});
-      }
-      sent++;
-      progress();
-    }),
-  );
+  const waiting = [...photos()];
+  const sendNext = async () => {
+    const photo = waiting.shift();
+    if (!photo) return;
+    if (!photo.url) {
+      const body = new FormData();
+      body.set('file', pictures.get(photo.id).full, 'photo.jpg');
+      photo.url = await locationOf(await micropub(MEDIA_ENDPOINT, { method: 'POST', body }));
+      saveDraft({});
+    }
+    sent++;
+    progress();
+    return sendNext();
+  };
+  // Three at a time. If one fails the others carry on, so there is less to send
+  // next time.
+  const results = await Promise.allSettled([sendNext(), sendNext(), sendNext()]);
   const failure = results.find(({ status }) => status === 'rejected');
   if (failure) throw failure.reason;
 }
@@ -195,18 +214,24 @@ async function locationOf(response) {
 }
 
 function postBody() {
-  const body = new URLSearchParams({ h: 'entry', content: content.value, published: draft.published });
+  // Midday, so that it is the same date in every time zone we might be in.
+  const published = date.value && !date.disabled ? new Date(`${date.value}T12:00`).toISOString() : draft.published;
+  const body = new URLSearchParams({ h: 'entry', content: content.value, published });
   if (kind.value === 'reply') body.set('in-reply-to', replyTo.value.trim());
   if (kind.value === 'article') {
     body.set('name', title.value);
     if (summary.value.trim()) body.set('summary', summary.value);
+  }
+  if (kind.value === 'gallery') {
+    body.set('mp-channel', room.value);
+    body.set('name', title.value);
   }
   for (const { url, alt } of photos()) {
     body.append('photo[]', url);
     body.append('mp-photo-alt[]', alt);
   }
   for (const target of [fediverse, bluesky]) {
-    if (target.checked && !target.disabled) body.append('mp-syndicate-to[]', target.value);
+    if (target.checked && !target.disabled && !targets.hidden) body.append('mp-syndicate-to[]', target.value);
   }
   return body;
 }
@@ -302,8 +327,11 @@ signOutButton.addEventListener('click', async () => {
 
 showDraft();
 showSession();
-restorePhotos();
 watch();
+if (photos().length > 0) {
+  busy();
+  await restorePhotos();
+}
 try {
   if (location.search.includes('state=')) busy('Signing in…');
   await finishSignIn();

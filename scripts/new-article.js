@@ -32,7 +32,7 @@ if (!title) {
     process.exit(1)
 }
 
-// Matches scripts/new-note.js and scripts/new-print.js.
+// Matches scripts/new-note.js.
 const slugify = s =>
     s
         .toLowerCase()

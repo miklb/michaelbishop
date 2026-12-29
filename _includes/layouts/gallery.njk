@@ -24,19 +24,16 @@
                         <ul class="gallery h-feed">
                             <li class="visually-hidden p-name">{{ title }}</li>
                             {%- for post in items -%}
-                                <li class="gallery__item h-entry">
+                                {% set cover = post.data.photos[0] %}
+                                <li class="gallery__item h-entry" style="--ratio:{{ (cover.width / cover.height) | round(4) }}">
                                     <a class="p-author h-card" href="{{ site.url }}" hidden="hidden">{{ site.author.name }}</a>
                                     <a class="gallery__link u-url" href="{{ post.url }}">
-                                        <div class="gallery__media">
-                                            {# post.data.photo is the input-dir-absolute web path
-                                               (/img/prints/x.jpg). The shortcode wants a path from
-                                               the project root, hence the "content" prefix. #}
-                                            {% image "content" + post.data.photo, post.data.title, "(min-width: 60em) 360px, (min-width: 40em) 45vw, 92vw" %}
-                                        </div>
+                                        {{ cover | photoHtml("(min-width: 40rem) 30rem, 92vw") | safe }}
                                         <p class="gallery__title p-name">{{ post.data.title }}</p>
-                                        <time class="gallery__date dt-published" datetime="{{ post.date | htmlDateString }}">
-                                            {{ post.date | readableDate("LLLL yyyy") }}
-                                        </time>
+                                        <p class="gallery__date">
+                                            <time class="dt-published" datetime="{{ post.date | htmlDateString }}">{{ post.date | readableDate("LLL yyyy") }}</time>
+                                            {%- if post.data.photos | length > 1 %} · {{ post.data.photos | length }} photos{% endif %}
+                                        </p>
                                     </a>
                                 </li>
                             {%- endfor -%}

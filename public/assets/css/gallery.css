@@ -16,32 +16,40 @@
   color: var(--text2);
 }
 
+/* Rows of equal height, nothing cropped, as in photos.css: each cover's share
+   of a row follows its --ratio. */
 .gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  --row: 15rem;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-m) var(--space-s);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
+.gallery__item {
+  flex: var(--ratio) 1 calc(var(--ratio) * var(--row));
+  min-inline-size: 0;
+  /* A last cover left on a row by itself doesn't fill it. */
+  max-inline-size: calc(var(--ratio) * var(--row) * 1.75);
+}
+
 .gallery__link {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
+  display: block;
   color: inherit;
   text-decoration: none;
 }
 
-.gallery__media img {
+.gallery__link img {
   display: block;
-  inline-size: 100%;
-  block-size: auto;
+  margin: 0;
 }
 
 .gallery__title {
   margin: var(--space-2xs) 0 0;
   font-family: var(--site-font-family-heading);
+  font-size: var(--font-size-1);
   line-height: 1.2;
 }
 
@@ -52,8 +60,9 @@
 }
 
 .gallery__date {
-  font-family: var(--site-font-family-heading);
-  font-size: var(--font-size--1);
+  margin: var(--space-3xs) 0 0;
+  font-family: var(--site-font-family-mono);
+  font-size: var(--font-size--2);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text2);
@@ -62,4 +71,10 @@
 .gallery__empty {
   color: var(--text2);
   font-style: italic;
+}
+
+/* A cover in the log: never taller than the screen. */
+.entry__media a > img {
+  max-inline-size: min(100%, calc(var(--ratio) * 85svh));
+  margin: 0;
 }

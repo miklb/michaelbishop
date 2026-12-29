@@ -6,9 +6,12 @@
         {% set navPages = collections.all | eleventyNavigation %}
         <ul id="main-nav-list">
             {%- for entry in navPages %}
+                {# A room with nothing in it yet stays off the menu. #}
+                {%- if not entry.data.collection or collections[entry.data.collection] | length %}
                 <li>
                     <a href="{{ entry.url }}" {% if entry.url == page.url %} class="active" {% endif %}>{{ entry.title }}</a>
                 </li>
+                {%- endif %}
             {%- endfor %}
         </ul>
     </nav>

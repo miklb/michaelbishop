@@ -22,20 +22,29 @@
         <label><input type="radio" name="kind" value="note" checked><span>Note</span></label>
         <label><input type="radio" name="kind" value="reply"><span>Reply</span></label>
         <label><input type="radio" name="kind" value="article"><span>Article</span></label>
+        <label><input type="radio" name="kind" value="gallery"><span>Gallery</span></label>
       </fieldset>
       <button id="post">Post</button>
     </header>
 
     <p id="message" role="status"></p>
 
-    <label class="for-reply"><span>Replying to</span>
+    <label data-for="reply" hidden><span>Replying to</span>
       <input class="line" name="replyTo" type="url" required inputmode="url" pattern="https?://.+" placeholder="https://" autocapitalize="off" autocorrect="off" spellcheck="false">
     </label>
-    <label class="for-article"><span>Title</span>
+    <fieldset class="rooms" data-for="gallery" hidden>
+      <legend>Goes in</legend>
+      <label><input type="radio" name="room" value="photos" checked>Photos</label>
+      <label><input type="radio" name="room" value="prints">Prints</label>
+    </fieldset>
+    <label data-for="article gallery" hidden><span>Title</span>
       <input class="line title" name="title" required enterkeyhint="next">
     </label>
-    <label class="for-article"><span>Summary (optional)</span>
+    <label data-for="article" hidden><span>Summary (optional)</span>
       <input class="line" name="summary" enterkeyhint="next">
+    </label>
+    <label data-for="gallery" hidden><span>Date, if it’s older work: it then stays on your site only</span>
+      <input class="line" name="date" type="date">
     </label>
     <label class="content"><span class="hidden">Text</span>
       <textarea name="content" required placeholder="What’s on your mind?"></textarea>
@@ -46,7 +55,7 @@
 
     <div class="targets" role="group" aria-labelledby="also-on">
       <span id="also-on">Also on</span>
-      <label><input type="checkbox" name="fediverse" value="https://fed.brid.gy/" checked>Fediverse</label>
+      <label data-for="note article gallery"><input type="checkbox" name="fediverse" value="https://fed.brid.gy/" checked>Fediverse</label>
       <label><input type="checkbox" name="bluesky" value="https://brid.gy/publish/bluesky" checked>Bluesky</label>
     </div>
   </form>
@@ -58,6 +67,7 @@
         <textarea class="alt" required placeholder="What does it show?"></textarea>
       </label>
       <button type="button" class="remove" aria-label="Remove this photo">×</button>
+      <button type="button" class="cover" data-for="gallery" hidden>Make cover</button>
     </li>
   </template>
 

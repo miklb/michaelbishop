@@ -19,7 +19,6 @@
     "preview:cf": "npm run build && npx wrangler versions upload",
     "check-syndication": "node scripts/check-syndication.js",
     "article": "node scripts/new-article.js",
-    "print": "node scripts/new-print.js",
     "test:micropub": "node --test micropub/",
     "deploy:micropub": "wrangler deploy --config micropub/wrangler.jsonc"
   },

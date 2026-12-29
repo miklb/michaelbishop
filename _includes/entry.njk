@@ -39,10 +39,16 @@
         <h2 class="entry__title p-name">
             <a class="u-url" href="{{ item.url }}">{{ item.data.title }}</a>
         </h2>
-        {% if item.data.photo %}
+        {% if item.data.photos | length and "article" not in item.data.tags %}
+            {# A print or album: its cover here, the rest on its own page. #}
             <div class="entry__media e-content">
-                <img class="u-photo" src="{{ item.data.photo }}" alt="{{ item.data.title }}">
+                <a href="{{ item.url }}">{{ item.data.photos[0] | photoHtml("(min-width: 55rem) 52rem, 92vw") | safe }}</a>
             </div>
+            {% if item.data.photos | length > 1 %}
+                <p class="entry__permalink">
+                    <a href="{{ item.url }}">All {{ item.data.photos | length }} photos<span aria-hidden="true"> &rarr;</span></a>
+                </p>
+            {% endif %}
         {% elif item.data.excerpt %}
             <p class="entry__summary p-summary">{{ item.data.excerpt }}</p>
         {% elif item.data.meta.desc %}

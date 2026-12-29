@@ -17,8 +17,9 @@
                             <h1 class="p-name">{{ title }}</h1>
                         {% endif %}
 
-                        {# Only add backlink if post is too long for Bluesky #}
-                        <data class="p-bridgy-omit-link" value="maybe"></data>
+                        {# Only add backlink if post is too long for Bluesky, or has
+                           photos it won't show: Bridgy sends the first four. #}
+                        <data class="p-bridgy-omit-link" value="{{ "false" if photos | length > 4 else "maybe" }}"></data>
 
                         <div class="meta">
                             {# dt-published, u-url and p-author were all absent here: the
@@ -107,7 +108,7 @@
                            Mastodon drops the style that hides this, so inside it
                            every post would show its text twice. #}
                         {%- if in_reply_to or hasEmbeds %}
-                        <div class="e-bridgy-bluesky-content{% if in_reply_to %} e-bridgy-mastodon-content{% endif %}" style="display:none">{{ content | stripBridgyLinks | stripPhotos | safe }}</div>
+                        <div class="e-bridgy-bluesky-content{% if in_reply_to %} e-bridgy-mastodon-content{% endif %}" style="display:none">{% if title and ("print" in tags or "photo" in tags) %}<p>{{ title }}</p>{% endif %}{{ content | stripBridgyLinks | stripPhotos | safe }}</div>
                         {%- endif %}
                         {%- if in_reply_to -%}
                             <a href="{{ in_reply_to }}" class="u-in-reply-to" rel="in-reply-to" hidden="hidden"></a>
@@ -120,5 +121,6 @@
         </div>
         {% getBundle "fontawesome" %}
         <script src="/assets/js/webmentions.js" defer="defer"></script>
+        {% if photos | length %}<script src="/assets/js/photos.js" type="module"></script>{% endif %}
     </body>
 </html>

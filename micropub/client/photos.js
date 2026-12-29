@@ -3,15 +3,18 @@
 // Same as LONG_EDGE in micropub/media.js.
 const LONG_EDGE = 2400;
 
+/** To show in the list: dozens of full-size ones can exhaust a phone. */
+export const thumbnail = (picture) => shrink(picture, 320);
+
 /**
  * A smaller copy. Being redrawn, it holds the picture and nothing else: the
  * place, time and camera never leave the phone.
  */
-export async function shrink(file) {
+export async function shrink(file, longEdge = LONG_EDGE) {
   const picture = await createImageBitmap(file).catch(() => {
     throw new Error(`${file.name} can’t be read as a photo.`);
   });
-  const scale = Math.min(1, LONG_EDGE / Math.max(picture.width, picture.height));
+  const scale = Math.min(1, longEdge / Math.max(picture.width, picture.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(picture.width * scale);
   canvas.height = Math.round(picture.height * scale);
@@ -24,6 +27,7 @@ export async function shrink(file) {
   picture.close();
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  canvas.width = canvas.height = 0; // iPhones limit what all canvases hold, and free them late
   if (!blob) throw new Error(`${file.name} is too large for this phone to resize.`);
   return blob;
 }

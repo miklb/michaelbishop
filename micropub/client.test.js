@@ -126,4 +126,7 @@ test('the client agrees with the Worker and with its own metadata', () => {
   const targets = [...read('worker.js').matchAll(/^const (?:FEDIVERSE|BLUESKY) = '(.+)';$/gm)].map((match) => match[1]);
   assert.equal(targets.length, 2);
   for (const target of targets) assert.ok(read('client/index.html').includes(`value="${target}"`), target);
+
+  const rooms = read('worker.js').match(/^const ROOMS = \{ (.+) \};$/m)[1].match(/\w+(?=:)/g);
+  assert.deepEqual([...read('client/index.html').matchAll(/name="room" value="(\w+)"/g)].map((match) => match[1]), rooms);
 });

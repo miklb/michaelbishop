@@ -400,6 +400,49 @@ test('a post records its photos, with alt text sent either way', async () => {
   for (const [address] of html.matchAll(/https:[^\s"]+/g)) assert.ok(stored.has(address.slice(MEDIA_URL.length)), address);
 });
 
+const gallery = async (changes = {}) => {
+  const [wide, tall] = [await photo(), await photo({ width: 600, height: 800 })];
+  const [first, second] = await Promise.all([wide, tall].map(async (bytes) => (await upload(bytes)).headers.get('location')));
+  const fields = { 'mp-channel': 'photos', name: 'Birds', 'photo[]': [first, second], 'mp-photo-alt[]': ['A heron', 'A gull'], ...changes };
+  return postForm(Object.entries(fields).flatMap(([name, values]) => [values].flat().map((value) => [name, value])));
+};
+
+test('a gallery goes in its room, with its photos in order', async () => {
+  const response = await gallery({ published: '2022-12-22T17:00:00.000Z' });
+  assert.equal(response.status, 202);
+  assert.equal(response.headers.get('location'), `${env.ME}photos/birds/`);
+  const { path, file, data } = only();
+  assert.equal(path, 'content/photos/birds.md');
+  assert.equal(data.title, 'Birds');
+  assert.deepEqual(data.tags, ['photo']);
+  assert.ok(file.includes('\ndate: 2022-12-22T12:00:00-05:00\n'));
+  assert.deepEqual(data.photos.map(({ alt, width }) => [alt, width]), [['A heron', 2400], ['A gull', 600]]);
+  assert.ok(!file.includes('u-bridgy'));
+
+  // Eleventy drops a leading date from an address unless it is spelled out.
+  const print = await gallery({ 'mp-channel': 'prints', name: '2022-12-22 "Sheepshead"', content: 'On mulberry paper.' });
+  assert.equal(print.headers.get('location'), `${env.ME}prints/2022-12-22-sheepshead/`);
+  const { data: printed } = matter(files.get('content/prints/2022-12-22-sheepshead.md'));
+  assert.deepEqual(printed.tags, ['print']);
+  assert.equal(printed.permalink, '/prints/2022-12-22-sheepshead/');
+});
+
+test('an incomplete gallery is refused, and so is an unknown room', async () => {
+  for (const [changes, reason] of [
+    [{ name: '' }, /needs a title/],
+    [{ 'photo[]': [], content: 'No photos' }, /at least one photo/],
+    [{ 'mp-photo-alt[]': ['A heron', ' '] }, /alt text/],
+    [{ 'mp-channel': 'videos' }, /no channel/],
+    [{ 'in-reply-to': 'https://example.com/' }, /reply/],
+  ]) {
+    const response = await gallery(changes);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error_description, reason);
+  }
+  assert.equal(files.size, 0);
+  assert.equal((await gallery({ 'mp-channel': 'default' })).headers.get('location'), `${env.ME}articles/birds/`);
+});
+
 test('photos go between the text and the Bridgy links', () => {
   const photos = [{ id: 'a', width: 4, height: 3, alt: 'A' }];
   const order = (content) => addPhotos(content, photos).match(/Text|class="photos"|u-bridgy-fed|u-bridgy"/g);
@@ -435,6 +478,7 @@ test('queries need a token', async () => {
   assert.equal(config['syndicate-to'].length, 2);
   assert.equal(config['media-endpoint'], 'https://micropub.michaelbishop.me/media');
   assert.deepEqual(Object.keys(await (await get('syndicate-to', await token())).json()), ['syndicate-to']);
+  assert.deepEqual((await (await get('channel', await token())).json()).channels.map(({ uid }) => uid), ['default', 'photos', 'prints']);
   assert.equal((await get('constructor', await token())).status, 400);
 });
 

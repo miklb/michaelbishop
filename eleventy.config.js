@@ -106,12 +106,9 @@ export default async function(eleventyConfig) {
 
     // Room collections, scoped by directory rather than by tag. An implicit
     // tag collection would be wrong here: `photo` is already a frontmatter tag
-    // on an older note, so collections.photo is not "the photos room".
-    // prints/photos are built but not shipped yet — their rooms, nav entries
-    // and content are held back until there is work to put in them. Re-adding
-    // "prints"/"photos" here and restoring content/pages/{prints,photos}.md
-    // turns them back on; see REDESIGN-NOTES.md.
-    for (const kind of ["articles"]) {
+    // on an older note, so collections.photo is not "the photos room". The nav
+    // leaves a room out until it has something in it (header.njk).
+    for (const kind of ["articles", "prints", "photos"]) {
         eleventyConfig.addCollection(kind, function(collectionApi) {
             return collectionApi.getFilteredByGlob(`./content/${kind}/*.md`)
                 .sort((a, b) => b.date - a.date);
@@ -122,17 +119,6 @@ export default async function(eleventyConfig) {
     // For example, `./public/css/` ends up in `_site/css/`
     eleventyConfig .addPassthroughCopy({
             "./public/": "/"
-        })
-        // Print and photo masters are served as-is at /img/<kind>/ so that
-        // `meta.img` (the OG card) has a real URL to point at — the transform
-        // plugin only rewrites <img> tags in HTML, it can't give frontmatter a
-        // hashed derivative path. Scoped to these two directories on purpose:
-        // the rest of content/img/ holds older originals that still carry
-        // camera EXIF, and those are referenced via the transform (which
-        // strips metadata) rather than served directly.
-        .addPassthroughCopy({
-            "./content/img/prints/": "/img/prints/",
-            "./content/img/photos/": "/img/photos/"
         })
         .addPassthroughCopy("./content/feed/pretty-atom-feed.xsl");
 

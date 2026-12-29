@@ -1,8 +1,8 @@
 /**
  * Micropub endpoint for michaelbishop.me.
  *
- * Takes a note, reply or article from a Micropub client, checks its IndieKey
- * access token, and commits a markdown file to main. Workers Builds and the
+ * Takes a note, reply, article or gallery from a Micropub client, checks its
+ * IndieKey access token, and commits a markdown file to main. Workers Builds and the
  * syndicate workflow take it from there, exactly as they do for QuickPost.
  * Photos are uploaded first, to the media endpoint, and stored in R2: media.js.
  * Our own client is the static files in client/, served from the same address.
@@ -29,6 +29,12 @@ const CONFIG = {
     { type: 'photo', name: 'Photo' },
     { type: 'reply', name: 'Reply' },
     { type: 'article', name: 'Article' },
+  ],
+  // The rooms, as places to post to: content/photos/ and content/prints/.
+  channels: [
+    { uid: 'default', name: 'The log' },
+    { uid: 'photos', name: 'Photos' },
+    { uid: 'prints', name: 'Prints' },
   ],
 };
 
@@ -194,13 +200,14 @@ async function answerQuery(params, env) {
   // Not part of Micropub. Our client uses it to tell when a post is up.
   if (q === 'live') return Response.json({ live: await isLive(params.get('url') ?? '', env) });
   if (q === 'config') return Response.json({ ...CONFIG, 'media-endpoint': mediaEndpoint(env) });
+  if (q === 'channel') return Response.json({ channels: CONFIG.channels });
   if (Object.hasOwn(CONFIG, q)) return Response.json({ [q]: CONFIG[q] });
   throw badRequest(`The query "${q ?? ''}" is not supported`);
 }
 
 async function isLive(url, env) {
   const path = url.startsWith(env.ME) ? url.slice(env.ME.length) : '';
-  if (!/^(notes|replies|articles)\/[a-z0-9-]+\/$/.test(path)) throw badRequest('That is not the address of a post');
+  if (!/^(notes|replies|articles|photos|prints)\/[a-z0-9-]+\/$/.test(path)) throw badRequest('That is not the address of a post');
   const response = await fetch(url, { method: 'HEAD', redirect: 'manual' });
   return response.status === 200;
 }
@@ -255,7 +262,10 @@ const KINDS = {
   note: { dir: 'notes', commit: 'Note' },
   reply: { dir: 'replies', commit: 'Reply' },
   article: { dir: 'articles', commit: 'Article' },
+  photo: { dir: 'photos', commit: 'Photos' },
+  print: { dir: 'prints', commit: 'Print' },
 };
+const ROOMS = { photos: 'photo', prints: 'print' };
 
 async function createPost(properties, env) {
   const first = (name) => text(properties[name]?.[0]);
@@ -273,15 +283,22 @@ async function createPost(properties, env) {
   if (replyTo && !/^https?:$/.test(URL.parse(replyTo)?.protocol)) throw badRequest('in-reply-to is not a web address');
 
   const title = first('name');
-  const kind = replyTo ? 'reply' : title ? 'article' : 'note';
+  const channel = first('mp-channel') || 'default';
+  if (!CONFIG.channels.some(({ uid }) => uid === channel)) throw badRequest(`There is no channel called "${channel}"`);
+  const room = ROOMS[channel];
+  if (room && replyTo) throw badRequest('A reply can’t go in a gallery');
+  if (room && !title) throw badRequest('A gallery needs a title');
+  if (room && photos.length === 0) throw badRequest('A gallery needs at least one photo');
+
+  const kind = room ?? (replyTo ? 'reply' : title ? 'article' : 'note');
   const { dir, commit } = KINDS[kind];
 
   const published = first('published') ? new Date(first('published')) : new Date();
   if (Number.isNaN(published.getTime())) throw badRequest('published is not a date');
   const time = localTime(published, env.TIME_ZONE);
 
-  const chosen = slugify(first('mp-slug') || (kind === 'article' ? title : ''));
-  if (kind === 'article' && !chosen) throw badRequest('The title has no letters or numbers to make an address from');
+  const chosen = slugify(first('mp-slug') || (replyTo ? '' : title));
+  if (title && !replyTo && !chosen) throw badRequest('The title has no letters or numbers to make an address from');
   // Second choice covers two posts in the same minute.
   const slugs = chosen ? [chosen] : [`${kind}-${time.stamp}`, `${kind}-${time.stamp}${time.seconds}`];
 
@@ -338,13 +355,16 @@ export function postFile({ kind, slug, title, content, replyTo, photos, date, su
   const yaml = JSON.stringify;
   const lines = [];
 
-  if (kind === 'article') {
+  // An article or a gallery.
+  const titled = title && kind !== 'reply';
+  if (titled) {
     lines.push(`title: ${yaml(title)}`);
     if (summary) lines.push(`excerpt: ${yaml(summary)}`);
   }
   lines.push(`date: ${date}`);
   if (kind === 'reply') lines.push(`in-reply-to: ${yaml(replyTo)}`);
-  if (kind === 'article') lines.push(`permalink: /articles/${slug}/`);
+  // Spelled out, as Eleventy would drop a date from the start of the slug.
+  if (titled) lines.push(`permalink: /${KINDS[kind].dir}/${slug}/`);
 
   const tags = kind === 'reply' ? categories : [kind, ...categories];
   if (tags.length > 0) lines.push('tags:', ...tags.map((tag) => `  - ${yaml(tag)}`));

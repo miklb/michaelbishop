@@ -61,6 +61,9 @@ export default function (eleventyConfig) {
         data.photos?.length ? addPhotos(content, data.photos) : content,
     );
 
+    // One photo on its own, where a page shows a post's cover.
+    eleventyConfig.addFilter('photoHtml', photoHtml);
+
     // For the hidden copy Bridgy takes its text from: it already has the photos
     // from the visible one, and would post them twice.
     eleventyConfig.addFilter('stripPhotos', (content) =>

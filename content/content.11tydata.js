@@ -78,14 +78,14 @@ export default {
                 meta.img_alt = escapeHtml(photo.alt);
             }
 
-            // Notes and replies have no title, so their <title>, og:title and
-            // descriptions fell through to the site-wide defaults: every note
+            // Notes, replies, prints and albums carry no meta of their own, so
+            // these fell through to the site-wide defaults: every note
             // unfurled as "Bytes of Michael Bishop" with the old avatar. Use
             // the note's own words instead. Their image stays the site card
             // from _data/meta.json: the card generator is articles-only, and
             // a QuickPost note can't commit a PNG with itself.
-            const isNote = /\/(notes|replies)\//.test(data.page.inputPath || "");
-            if (isNote) {
+            const isPost = /\/(notes|replies|prints|photos)\//.test(data.page.inputPath || "");
+            if (isPost) {
                 const text = plainText(data.page.rawInput) || photo?.alt;
                 if (data.title || text) {
                     meta.title = escapeHtml(data.title || clip(text, 70));

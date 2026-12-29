@@ -41,6 +41,10 @@ h1 {
     display: block;
     padding-block: var(--space-3xs);
   }
+  /* With the rooms on the menu it takes two rows. */
+  .main-nav ul:has(> :nth-child(6)) {
+    justify-content: flex-start;
+  }
 }
 
 @media (min-width: 500px) {
