@@ -55,6 +55,8 @@ export default {
         // Computing them here is what the JSON was reaching for.
         meta: (data) => {
             const meta = { ...(data.meta || {}) };
+            // Read first, so that Eleventy sees it is needed and works it out before this.
+            const { preview, watched } = data;
             const base = data.site.url.replace(/\/$/, "");
 
             meta.url = `${base}${data.page.url}`;
@@ -77,6 +79,9 @@ export default {
             if (photo && !isArticle && (!meta.img || meta.img === siteMeta.img)) {
                 meta.img = fullUrl(photo.id);
                 meta.img_alt = escapeHtml(photo.alt);
+            } else if (preview && (!meta.img || meta.img === siteMeta.img)) {
+                meta.img = preview;
+                meta.img_alt = escapeHtml(`Artwork for ${watched.title}`);
             }
 
             // Notes, replies, prints and albums carry no meta of their own, so
@@ -87,7 +92,7 @@ export default {
             // a QuickPost note can't commit a PNG with itself.
             const isPost = /\/(notes|replies|prints|photos|watched)\//.test(data.page.inputPath || "");
             if (isPost) {
-                const text = plainText(data.page.rawInput) || photo?.alt || (data.watched && watchedFacts(data.watched));
+                const text = plainText(data.page.rawInput) || photo?.alt || (watched && watchedFacts(watched));
                 if (data.title || text) {
                     meta.title = escapeHtml(data.title || clip(text, 70));
                 }

@@ -112,6 +112,9 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
     Don't write what TMDB says into a post: it may be kept for six months at
     most. Its logo and notice at the foot of `/watched/` are part of the terms.
     An entry typed in by hand has no Wikidata number, so no cover.
+  - **Link previews** use TMDB's wide artwork with the title on it, or else
+    without, or else the site card. The post's own photo comes before all three.
+    Don't draw on TMDB's pictures or put them in a card: its terms forbid it.
   - The client sends it as Micropub `watch-of`, an `h-cite`, with `category`
     (`film` or `series`) and `season` added. Watching something again makes a
     second post, with the date in its address.
@@ -171,13 +174,13 @@ Builds, not as Worker runtime secrets. Locally they live in the gitignored `.env
 | --- | --- | --- |
 | `LFM_API_KEY` | `_data/lastfm.js` | LastFM listening data on `/listening.html` |
 | `WEBMENTION_IO_TOKEN` | `_data/webmentions.js` | webmention.io counts/data on posts |
-| `TMDB_TOKEN` | `_config/posters.js` | Covers of films and series (TMDB's API Read Access Token) |
+| `TMDB_TOKEN` | `_config/posters.js` | Covers and link previews of films and series (TMDB's API Read Access Token) |
 
 If a Workers Build runs without one, they behave differently:
 
 - `LFM_API_KEY` missing or rejected: the build still succeeds, but the listening
   data silently disappears from the live site.
-- `TMDB_TOKEN` missing or rejected: the build still succeeds, without covers.
+- `TMDB_TOKEN` missing or rejected: the build still succeeds, without covers or their link previews.
 - `WEBMENTION_IO_TOKEN` missing or rejected: the build **fails** (401 from
   webmention.io), so nothing deploys and the live site stays on the last version.
 

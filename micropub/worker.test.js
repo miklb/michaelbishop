@@ -5,7 +5,7 @@ import matter from 'gray-matter';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import sharp from 'sharp';
 import { addPhotos, MEDIA_URL, photosHtml } from '../_config/photos.js';
-import { findPoster, posterHtml } from '../_config/posters.js';
+import { findPoster, findPreview, posterHtml } from '../_config/posters.js';
 import { isCatalogueOnly, watchedCite, watchedFacts, watchedName } from '../_config/watched.js';
 import { stripMetadata } from './media.js';
 import worker, { localTime } from './worker.js';
@@ -549,6 +549,25 @@ test('a cover is the season’s if it has one, else the series’, and never sto
   assert.equal(await findPoster({ medium: 'film', wikidata: 'Q3' }, ask), null);
   assert.equal(await findPoster({ medium: 'film' }, () => assert.fail('nothing to ask')), null);
   assert.match(posterHtml('/a.jpg', '7rem'), /src="https:\/\/image\.tmdb\.org\/t\/p\/w342\/a\.jpg"/);
+});
+
+test('a link preview has the title on it if it can, and never stops a build', async () => {
+  const tmdb = {
+    '/find/Q1?external_source=wikidata_id': { movie_results: [{ id: 1, backdrop_path: '/plain.jpg' }], tv_results: [] },
+    '/movie/1/images?include_image_language=en': { backdrops: [{ file_path: '/titled.jpg' }, { file_path: '/other.jpg' }] },
+    '/find/Q2?external_source=wikidata_id': { movie_results: [], tv_results: [{ id: 2, backdrop_path: '/plain.jpg' }] },
+    '/tv/2/images?include_image_language=en': { backdrops: [] },
+    '/find/Q3?external_source=wikidata_id': { movie_results: [{ id: 3, backdrop_path: '/plain.jpg' }] },
+    '/find/Q4?external_source=wikidata_id': { movie_results: [{ id: 4, backdrop_path: null }] },
+  };
+  const ask = async (path) => tmdb[path] ?? Promise.reject(new Error('404'));
+  const url = (name) => `https://image.tmdb.org/t/p/w1280/${name}.jpg`;
+  assert.equal(await findPreview({ medium: 'film', wikidata: 'Q1' }, ask), url('titled'));
+  assert.equal(await findPreview({ medium: 'series', season: 4, wikidata: 'Q2' }, ask), url('plain'));
+  assert.equal(await findPreview({ medium: 'film', wikidata: 'Q3' }, ask), url('plain')); // no answer about its pictures
+  assert.equal(await findPreview({ medium: 'film', wikidata: 'Q4' }, ask), null);
+  assert.equal(await findPreview({ medium: 'film', wikidata: 'Q5' }, ask), null);
+  assert.equal(await findPreview({ medium: 'film' }, () => assert.fail('nothing to ask')), null);
 });
 
 test('names and facts read well with whatever is known', () => {

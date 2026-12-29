@@ -1,4 +1,4 @@
-import { findPoster } from "../../_config/posters.js";
+import { findPoster, findPreview } from "../../_config/posters.js";
 import { watchedName } from "../../_config/watched.js";
 
 export default {
@@ -8,5 +8,6 @@ export default {
     eleventyComputed: {
         title: (data) => `Watched ${watchedName(data.watched)}`,
         poster: (data) => findPoster(data.watched),
+        preview: (data) => findPreview(data.watched), // used by meta, in content.11tydata.js
     },
 };
