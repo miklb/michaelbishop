@@ -91,7 +91,7 @@ jobs:
           FILES: ${{ steps.changed.outputs.files }}
         run: |
           # FILES has one path per line, and is unquoted below so that each
-          # becomes its own argument. Pasted into the script as ${{ }}, every
+          # becomes its own argument. Pasted straight into the script, every
           # line after the first ran as a command of its own.
           echo "Changed posts:"; printf '%s\n' "$FILES"
           # send-webmentions.js additionally polls each post's own URL (covers
