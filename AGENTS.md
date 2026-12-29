@@ -109,6 +109,10 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   does a Bluesky link mid-sentence (block content can't sit inside a `<p>`).
   Neither carries `h-cite` for bsky.app URLs: that would make granary
   syndicate the post as a quote post and notify the quoted author.
+- **Mentions**: `_config/mentions.js` links a bare `@handle.com` to that person's
+  Bluesky profile by DID, and Bridgy turns the link into a real mention. Keep the
+  DID in the link: from a handle, Bridgy has to look it up while posting, and if
+  that fails it posts plain text without an error.
 - **Syndication**: `scripts/send-webmentions.js` (`npm run webmention`) sends
   webmentions to Bridgy and writes captured syndication URLs back to frontmatter.
   CI passes **changed files as args** to scope it to new posts; run with no args

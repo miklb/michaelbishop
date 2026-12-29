@@ -49,7 +49,7 @@
                             {# Unfurl cards and Bluesky post embeds for every post type
                                that can contain a bare link. The hidden copy at the end
                                of the entry has to come with them. #}
-                            {% set hasEmbeds = "note" in tags or "article" in tags or "print" in tags or "photo" in tags %}
+                            {% set hasEmbeds = "note" in tags or "reply" in tags or "article" in tags or "print" in tags or "photo" in tags %}
                             {% if hasEmbeds %}
                                 {{ content | unfurlUrls | safe }}
                             {% else %}
