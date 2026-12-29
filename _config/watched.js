@@ -24,9 +24,9 @@ const which = ({ year, season }) => (season ? `, season ${season}` : year ? ` ($
 /** Heat (1995), or Slow Horses, season 4 */
 export const watchedName = (watched) => `${watched.title}${which(watched)}`;
 
-/** Film · 1995 · Michael Mann */
-export const watchedFacts = ({ medium, year, by }) =>
-    [medium === 'film' ? 'Film' : 'Series', year, by].filter(Boolean).join(' · ');
+/** Film · 1995 · Michael Mann. Not the year beside a season: it is the series' first. */
+export const watchedFacts = ({ medium, year, season, by }) =>
+    [medium === 'film' ? 'Film' : 'Series', !season && year, by].filter(Boolean).join(' · ');
 
 /** The name as a citation, linked to where it is described. */
 export function watchedCite(watched) {

@@ -59,7 +59,8 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   `scripts/new-note.js` and the Bridgy link conventions; build with
   `app/build.sh` (CLT only, no Xcode). See `app/README.md`.
 - **Micropub** (`micropub/`): a separate Worker, `michaelbishop-micropub`, that
-  commits notes, replies, articles and galleries to `main` from any Micropub client.
+  commits notes, replies, articles, galleries and things watched to `main` from any
+  Micropub client.
   Create only: edits and deletes are refused. It writes the same files as
   QuickPost and `scripts/new-article.js`, so keep all of them in sync.
   Tests: `npm run test:micropub`. Workers Builds does not deploy it; use
@@ -99,6 +100,19 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   - A gallery given a date of its own is older work, so it gets no Bridgy links
     and stays on the site: Bridgy Fed ignores posts more than two weeks old.
   - With more than four photos, the Bluesky post links back to the gallery.
+- **Watched** is films and series, in `content/watched/`, listed at `/watched/`.
+  The shape is described in `_config/watched.js`.
+  - With no words and no photos, an entry is only a line in that list. Say
+    something about it and it is a post like any other: in the log and the feed,
+    with the Bluesky and fediverse switches (`isCatalogueOnly()`).
+  - `micropub/client/lookup.js` looks titles up on **Wikidata**, from the phone.
+    It needs no key and its data is CC0, so it can be kept. TMDB's can't be, for
+    more than six months. There are no posters, as Wikidata has none; each entry
+    keeps its Wikidata number, which leads to TMDB's if that changes.
+  - The client sends it as Micropub `watch-of`, an `h-cite`, with `category`
+    (`film` or `series`) and `season` added. Watching something again makes a
+    second post, with the date in its address.
+  - Its dates are shown in Tampa's time zone. Other posts' are in UTC.
 - **Dates must be explicit in frontmatter.** Workers Builds uses a shallow
   clone, so 11ty's `"git Created"` / `"git Last Modified"` silently resolve to
   build time in production (every post dated "today"). The `"git Created"`
@@ -106,7 +120,7 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   post carries a real `date:`, the note scaffolder and snippets stamp one, and
   never rely on git dates for anything user-visible.
 - **Post types**: `content/notes/`, `content/replies/`, `content/articles/`,
-  `content/photos/`, `content/prints/`.
+  `content/photos/`, `content/prints/`, `content/watched/`.
   Microformats2 (`h-entry`) + Bridgy Fed / Bridgy Bluesky. Reply context and
   Bridgy content-separation live in `_includes/layouts/article.njk`
   (see `PORTING-GUIDE.md`).

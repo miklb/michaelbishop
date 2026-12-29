@@ -535,7 +535,7 @@ test('names and facts read well with whatever is known', () => {
   assert.equal(watchedName({ title: 'Slow Horses', year: 2022, season: 4 }), 'Slow Horses, season 4');
   assert.equal(watchedName({ title: 'Heat' }), 'Heat');
   assert.equal(watchedFacts({ medium: 'film', year: 1995, by: 'Michael Mann' }), 'Film · 1995 · Michael Mann');
-  assert.equal(watchedFacts({ medium: 'series' }), 'Series');
+  assert.equal(watchedFacts({ medium: 'series', year: 2022, season: 4 }), 'Series');
   const cite = watchedCite({ title: '<b>&"', url: 'https://example.com/?a="&b' });
   assert.equal(cite, '<cite class="u-watch-of h-cite"><a class="u-url p-name" href="https://example.com/?a=&quot;&amp;b">&lt;b&gt;&amp;&quot;</a></cite>');
 });

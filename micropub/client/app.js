@@ -62,6 +62,9 @@ function showKind() {
   photoInput.required = gallery && photos().length === 0;
   // Safari shows today's date in an empty date field, as if it were filled in.
   date.classList.toggle('empty', !date.value);
+  // And when a script empties one, as we do after each post, it goes on calling
+  // the field invalid and won't send the form. This makes it look again.
+  date.setCustomValidity('');
   // Old work posted now isn't news. Nor is something watched, until there is
   // something to say about it: it then goes in the log as well (_config/watched.js).
   const said = content.value.trim() !== '' || photos().length > 0;
