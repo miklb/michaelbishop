@@ -56,6 +56,11 @@
   margin: var(--space-3xs) 0 0;
 }
 
+/* On a phone the title comes right after it. */
+.watched-facts {
+  margin-block-end: var(--space-xs);
+}
+
 .watched__words {
   margin: var(--space-2xs) 0 0;
 }
