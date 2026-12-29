@@ -1,7 +1,16 @@
 import { DateTime } from "luxon";
 
+// Where the posts are written. In UTC, an evening there is already tomorrow.
+const HOME_ZONE = "America/New_York";
+const DAY = 24 * 60 * 60 * 1000;
+
 export default function(eleventyConfig) {
-	eleventyConfig.addFilter("readableDate", (dateObj, format = "dd LLLL yyyy", zone = "utc") => {
+    // The date a reader sees. `date: 2026-12-28`, with no time, reaches us as
+    // midnight UTC, which is still the 27th in Tampa, so exact midnight UTC is
+    // taken as a date and not a moment. That makes a time typed as exactly
+    // 19:00:00 (20:00:00 in summer) show the next day: give it a second.
+	eleventyConfig.addFilter("readableDate", (dateObj, format = "dd LLLL yyyy") => {
+        const zone = Number(dateObj) % DAY === 0 ? "utc" : HOME_ZONE;
         return DateTime.fromJSDate(dateObj, { zone }).toFormat(format);
     });
 
