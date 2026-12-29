@@ -19,12 +19,16 @@ const count = viewer.querySelector('.viewer__count');
 const steps = viewer.querySelectorAll('[data-step]');
 
 const current = () => Math.round(strip.scrollLeft / strip.clientWidth);
-const go = (index, behavior) => strip.scrollTo({ left: index * strip.clientWidth, behavior });
 
 function showPlace() {
   count.textContent = `${current() + 1} / ${photos.length}`;
   steps[0].disabled = current() === 0;
   steps[1].disabled = current() === photos.length - 1;
+}
+
+function go(index) {
+  strip.scrollTo({ left: index * strip.clientWidth, behavior: 'instant' });
+  showPlace();
 }
 
 function open(index) {
@@ -38,8 +42,7 @@ function open(index) {
     }
   }
   viewer.showModal();
-  go(index, 'instant');
-  showPlace();
+  go(index);
 }
 
 photos.forEach((photo, index) => {
@@ -53,15 +56,21 @@ photos.forEach((photo, index) => {
   });
 });
 
-strip.addEventListener('scroll', showPlace);
+// Wait for a swipe to settle: Safari pulls the photo back if anything on the
+// page changes while it moves.
+let settling;
+strip.addEventListener('scroll', () => {
+  clearTimeout(settling);
+  settling = setTimeout(showPlace, 150);
+});
 viewer.addEventListener('keydown', (event) => {
   const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
   if (!step) return;
   event.preventDefault();
-  go(current() + step, 'smooth');
+  go(current() + step);
 });
 viewer.addEventListener('click', ({ target }) => {
-  if (target.dataset.step) go(current() + Number(target.dataset.step), 'smooth');
+  if (target.dataset.step) go(current() + Number(target.dataset.step));
   if (target.matches('.viewer__close')) viewer.close();
 });
 
