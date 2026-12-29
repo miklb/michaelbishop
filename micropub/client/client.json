@@ -1,0 +1,7 @@
+{
+  "client_id": "https://micropub.michaelbishop.me/client.json",
+  "client_name": "Post to michaelbishop.me",
+  "client_uri": "https://micropub.michaelbishop.me/",
+  "logo_uri": "https://micropub.michaelbishop.me/icon-192.png",
+  "redirect_uris": ["https://micropub.michaelbishop.me/"]
+}

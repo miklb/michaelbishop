@@ -4,6 +4,7 @@
  * Takes a note, reply or article from a Micropub client, checks its IndieKey
  * access token, and commits a markdown file to main. Workers Builds and the
  * syndicate workflow take it from there, exactly as they do for QuickPost.
+ * Our own client is the static files in client/, served from the same address.
  *
  * The files must stay in step with scripts/new-note.js, scripts/new-article.js
  * and app/Sources/QuickPost/PostService.swift.
@@ -81,7 +82,7 @@ async function handle(request, env) {
 
   if (request.method === 'GET') {
     await authorize(headerToken, env);
-    return answerQuery(url.searchParams.get('q'));
+    return answerQuery(url.searchParams, env);
   }
   if (request.method !== 'POST') {
     throw new MicropubError(405, 'invalid_request', 'Use GET or POST');
@@ -103,7 +104,9 @@ async function handle(request, env) {
   }
 
   const location = await createPost(properties, env);
-  return new Response(null, { status: 201, headers: { Location: location } });
+  // Accepted, not Created: the page exists once the site has rebuilt, about a
+  // minute from now.
+  return new Response(null, { status: 202, headers: { Location: location } });
 }
 
 // --- Access tokens ---------------------------------------------------------
@@ -155,10 +158,20 @@ async function authorize(token, env) {
 
 // --- Requests --------------------------------------------------------------
 
-function answerQuery(q) {
+async function answerQuery(params, env) {
+  const q = params.get('q');
+  // Not part of Micropub. Our client uses it to tell when a post is up.
+  if (q === 'live') return Response.json({ live: await isLive(params.get('url') ?? '', env) });
   if (q === 'config') return Response.json(CONFIG);
   if (Object.hasOwn(CONFIG, q)) return Response.json({ [q]: CONFIG[q] });
   throw badRequest(`The query "${q ?? ''}" is not supported`);
+}
+
+async function isLive(url, env) {
+  const path = url.startsWith(env.ME) ? url.slice(env.ME.length) : '';
+  if (!/^(notes|replies|articles)\/[a-z0-9-]+\/$/.test(path)) throw badRequest('That is not the address of a post');
+  const response = await fetch(url, { method: 'HEAD', redirect: 'manual' });
+  return response.status === 200;
 }
 
 // Both body formats end up as { property: [values] }, the microformats2 shape.
@@ -252,7 +265,12 @@ async function createPost(properties, env) {
       categories: (properties.category ?? []).map(text).filter(Boolean),
       targets: (properties['mp-syndicate-to'] ?? []).map(text),
     });
-    if (await commitFile(`content/${dir}/${slug}.md`, file, `${commit}: ${slug}`, env)) {
+    const path = `content/${dir}/${slug}.md`;
+    if (
+      (await commitFile(path, file, `${commit}: ${slug}`, env)) ||
+      // The same post sent again, because the answer to the first try got lost.
+      (await readFile(path, env)) === file
+    ) {
       return `${env.ME}${dir}/${slug}/`;
     }
   }
@@ -342,6 +360,24 @@ export function localTime(date, timeZone) {
 
 // --- GitHub ----------------------------------------------------------------
 
+function github(path, env, { headers, ...init } = {}) {
+  return fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/contents/${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      // Workers send no User-Agent, and GitHub answers 403 without one.
+      'User-Agent': 'michaelbishop-micropub',
+      ...headers,
+    },
+  });
+}
+
+async function readFile(path, env) {
+  const response = await github(`${path}?ref=main`, env, { headers: { Accept: 'application/vnd.github.raw+json' } });
+  return response.ok ? response.text() : null;
+}
+
 // True once committed, false if the file already exists.
 async function commitFile(path, content, message, env) {
   const bytes = new TextEncoder().encode(content);
@@ -352,17 +388,7 @@ async function commitFile(path, content, message, env) {
   });
 
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/contents/${path}`, {
-      method: 'PUT',
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        'Content-Type': 'application/json',
-        // Workers send no User-Agent, and GitHub answers 403 without one.
-        'User-Agent': 'michaelbishop-micropub',
-      },
-      body,
-    });
+    const response = await github(path, env, { method: 'PUT', body });
     if (response.ok) return true;
 
     const detail = (await response.text()).slice(0, 300);
