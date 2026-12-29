@@ -70,6 +70,13 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
     match its `rel="indieauth-metadata"` link. A test checks both.
   - Secret: `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write):
     `npx wrangler secret put GITHUB_TOKEN --config micropub/wrangler.jsonc`.
+  - `micropub/client/` is our own client for the phone, at
+    <https://micropub.michaelbishop.me/>: plain HTML, CSS and JS, no build step.
+    Everything in it is public, so its tests are in `micropub/client.test.js`.
+    Refresh tokens work once, and IndieKey revokes the sign-in if one is reused:
+    only `accessToken()` in `auth.js` may refresh.
+  - A create answers 202, not 201: the page exists about a minute later. The
+    client polls `q=live&url=…`, our own addition to Micropub, to know when.
   - It doesn't use `@benjifs/micropub`, which can't verify those tokens, logs
     request bodies, and sends no `User-Agent`, which GitHub rejects from Workers.
 - **Dates must be explicit in frontmatter.** Workers Builds uses a shallow

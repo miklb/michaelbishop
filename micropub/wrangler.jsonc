@@ -3,6 +3,8 @@
   // Not deployed by Workers Builds: run `npm run deploy:micropub`.
   "name": "michaelbishop-micropub",
   "main": "worker.js",
+  // Our own client. Requests that match a file get it; the rest go to worker.js.
+  "assets": { "directory": "./client" },
   "compatibility_date": "2026-04-01",
   "workers_dev": false,
   "preview_urls": false,

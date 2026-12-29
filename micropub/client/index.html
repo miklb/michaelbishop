@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Post · Michael Bishop</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#F4F0E6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171A" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="Post">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <form autocomplete="off">
+    <header>
+      <fieldset class="kinds">
+        <legend class="hidden">Kind of post</legend>
+        <label><input type="radio" name="kind" value="note" checked><span>Note</span></label>
+        <label><input type="radio" name="kind" value="reply"><span>Reply</span></label>
+        <label><input type="radio" name="kind" value="article"><span>Article</span></label>
+      </fieldset>
+      <button id="post">Post</button>
+    </header>
+
+    <p id="message" role="status"></p>
+
+    <label class="for-reply"><span>Replying to</span>
+      <input class="line" name="replyTo" type="url" required inputmode="url" pattern="https?://.+" placeholder="https://" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </label>
+    <label class="for-article"><span>Title</span>
+      <input class="line title" name="title" required enterkeyhint="next">
+    </label>
+    <label class="for-article"><span>Summary (optional)</span>
+      <input class="line" name="summary" enterkeyhint="next">
+    </label>
+    <label class="content"><span class="hidden">Text</span>
+      <textarea name="content" required placeholder="What’s on your mind?"></textarea>
+    </label>
+
+    <div class="targets" role="group" aria-labelledby="also-on">
+      <span id="also-on">Also on</span>
+      <label><input type="checkbox" name="fediverse" value="https://fed.brid.gy/" checked>Fediverse</label>
+      <label><input type="checkbox" name="bluesky" value="https://brid.gy/publish/bluesky" checked>Bluesky</label>
+    </div>
+  </form>
+
+  <footer>
+    <a href="https://michaelbishop.me/">michaelbishop.me</a>
+    <button id="sign-out" type="button" hidden>Sign out</button>
+  </footer>
+</body>
+</html>

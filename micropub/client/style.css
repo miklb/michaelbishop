@@ -1,0 +1,128 @@
+/* Ink & Ledger, from public/assets/css/variables.css and darkmode.css. */
+@font-face {
+  font-family: 'Newsreader';
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('/fonts/newsreader-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+  --text1: light-dark(#1C1D20, #EDE8DE);
+  --text2: light-dark(#6B675E, #8F8A80);
+  --page: light-dark(#F4F0E6, #16171A);
+  --rule: light-dark(#D3CBB5, #3A3D42);
+  --brand: light-dark(#AE3A18, #E0663F);
+  --body: 'Newsreader', Georgia, serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding: env(safe-area-inset-top) max(1.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(1.25rem, env(safe-area-inset-left));
+  background: var(--page);
+  color: var(--text1);
+  font: 1.25rem/1.5 var(--body);
+}
+
+form { flex: 1; display: flex; flex-direction: column; }
+
+/* Pinned to the top, so Post is never under the keyboard. */
+header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.75rem;
+  background: var(--page);
+  border-block-end: 1px solid var(--rule);
+}
+
+fieldset { border: 0; padding: 0; min-inline-size: 0; }
+
+.kinds { display: flex; gap: 1.25rem; }
+
+.kinds span, .targets, label > span, footer, button {
+  font-family: var(--mono);
+  font-size: 0.9375rem;
+  letter-spacing: 0.02em;
+}
+
+/* Big enough to tap; the text itself stays small. */
+.kinds label { position: relative; display: grid; align-items: center; min-block-size: 2.75rem; }
+.kinds input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; }
+.kinds span { color: var(--text2); border-block-end: 2px solid transparent; }
+.kinds :checked + span { color: var(--text1); border-color: var(--brand); }
+.kinds :focus-visible + span { outline: 2px solid var(--brand); outline-offset: 4px; }
+
+#post {
+  min-block-size: 2.75rem;
+  padding-inline: 1.125rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--brand);
+  color: var(--page);
+}
+form[inert] { opacity: 0.6; }
+
+#message:not(:empty) { padding-block: 0.875rem; border-block-end: 1px solid var(--rule); font-size: 1.125rem; }
+#message.error { color: var(--brand); }
+
+form > label { display: block; padding-block: 0.75rem; border-block-end: 1px solid var(--rule); }
+form > label > span:not(.hidden) { display: block; color: var(--text2); font-size: 0.8125rem; }
+form:not([data-kind='reply']) .for-reply,
+form:not([data-kind='article']) .for-article,
+[data-kind='reply'] .targets label:has([name='fediverse']) { display: none; }
+
+.line, textarea {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit; /* 20px: under 16px, iPhones zoom the page in */
+}
+.title { font-size: 1.5rem; }
+form > label:focus-within { border-color: var(--brand); }
+::placeholder { color: var(--text2); opacity: 1; }
+
+.content { flex: 1; display: flex; }
+textarea { flex: 1; min-block-size: 10rem; resize: none; field-sizing: content; }
+
+.targets { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.25rem; padding-block: 0.5rem; }
+.targets > span { color: var(--text2); font-size: 0.8125rem; }
+.targets label { display: flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
+.targets input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); }
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-block-size: 3rem;
+  border-block-start: 1px solid var(--rule);
+  font-size: 0.8125rem;
+}
+footer a { color: var(--text2); }
+#sign-out { min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: var(--text2); font-size: inherit; text-decoration: underline; }
+#message a { color: var(--brand); }
+
+[hidden] { display: none !important; }
+.hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

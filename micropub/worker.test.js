@@ -27,20 +27,26 @@ async function token(changes = {}, { key = good.privateKey, typ = 'at+jwt', exp 
 }
 
 // A stand-in for GitHub that refuses what the real one refuses.
-let files, commits, failures;
+let files, commits, failures, livePages;
 beforeEach(() => {
+  livePages = new Set();
   files = new Map();
   commits = [];
   failures = [];
 });
 globalThis.fetch = async (url, init = {}) => {
   if (String(url) === env.JWKS_URL) return Response.json(jwks);
+  if (String(url).startsWith(env.ME)) return new Response(null, { status: livePages.has(String(url)) ? 200 : 404 });
   const path = String(url).split(`https://api.github.com/repos/${env.GITHUB_REPO}/contents/`)[1];
   assert.ok(path, `unexpected request to ${url}`);
   const headers = new Headers(init.headers);
   if (!headers.get('user-agent')) return new Response('User-Agent required', { status: 403 });
   if (headers.get('authorization') !== 'Bearer github-secret') return new Response('', { status: 401 });
   if (failures.length > 0) return new Response('nope', { status: failures.shift() });
+  if (!init.method) {
+    const file = files.get(path.replace(/\?ref=main$/, ''));
+    return new Response(file ?? '', { status: file ? 200 : 404 });
+  }
   if (files.has(path)) return Response.json({ message: '"sha" wasn\'t supplied.' }, { status: 422 });
   const { content, message, branch } = JSON.parse(init.body);
   files.set(path, Buffer.from(content, 'base64').toString());
@@ -83,7 +89,7 @@ const only = () => {
 
 test('a note matches what QuickPost writes', async () => {
   const response = await postForm([['h', 'entry'], ['content', 'Hello “world” 🎣'], at, ...both]);
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 202);
   assert.equal(response.headers.get('location'), 'https://michaelbishop.me/notes/note-2026-12-28-1918/');
   assert.equal(only().path, 'content/notes/note-2026-12-28-1918.md');
   assert.equal(
@@ -154,6 +160,32 @@ test('two posts in one minute both survive; a taken slug is refused', async () =
   assert.match(files.get('content/notes/taken.md'), /\nx\n/);
 });
 
+test('the same post sent twice is published once', async () => {
+  const fields = [['content', 'Sent, but the answer got lost'], at, ...both];
+  const first = await postForm(fields);
+  const again = await postForm(fields);
+  assert.equal(again.status, 202);
+  assert.equal(again.headers.get('location'), first.headers.get('location'));
+  assert.equal(commits.length, 1);
+});
+
+test('it says whether a post is live, and only for posts', async () => {
+  const live = async (url) =>
+    worker.fetch(
+      new Request(`${env.ENDPOINT}?${new URLSearchParams({ q: 'live', url })}`, {
+        headers: { Authorization: `Bearer ${await token()}` },
+      }),
+      env,
+    );
+  const url = 'https://michaelbishop.me/notes/a-note/';
+  assert.deepEqual(await (await live(url)).json(), { live: false });
+  livePages.add(url);
+  assert.deepEqual(await (await live(url)).json(), { live: true });
+  for (const other of ['https://example.com/notes/a/', 'https://michaelbishop.me/', 'https://michaelbishop.me/notes/../x/', '']) {
+    assert.equal((await live(other)).status, 400, other);
+  }
+});
+
 test('bad tokens are refused and nothing is committed', async () => {
   const unsigned = `${btoa('{"alg":"none","typ":"at+jwt"}')}.${btoa(JSON.stringify({ me: env.ME, scope: 'create' }))}.`;
   const cases = {
@@ -178,15 +210,15 @@ test('bad tokens are refused and nothing is committed', async () => {
 
 test('the token may come in the body, or both ways if it is the same one', async () => {
   const mine = await token();
-  assert.equal((await postForm([['content', 'a'], ['mp-slug', 'a'], ['access_token', mine]], { auth: '' })).status, 201);
-  assert.equal((await postForm([['content', 'b'], ['mp-slug', 'b'], ['access_token', mine]], { auth: mine })).status, 201);
+  assert.equal((await postForm([['content', 'a'], ['mp-slug', 'a'], ['access_token', mine]], { auth: '' })).status, 202);
+  assert.equal((await postForm([['content', 'b'], ['mp-slug', 'b'], ['access_token', mine]], { auth: mine })).status, 202);
   assert.equal((await postForm([['content', 'c'], ['access_token', 'other']], { auth: mine })).status, 400);
   assert.doesNotMatch([...files.values()].join(), /access_token|eyJ/);
 });
 
 test('an endpoint may be one of several in the token', async () => {
   const auth = await token({ aud: ['https://example.com/microsub', env.ENDPOINT] });
-  assert.equal((await postForm([['content', 'x']], { auth })).status, 201);
+  assert.equal((await postForm([['content', 'x']], { auth })).status, 202);
 });
 
 test('what is not supported is refused, not half-published', async () => {
@@ -211,7 +243,7 @@ test('file uploads are refused; multipart text is fine', async () => {
   const headers = { Authorization: `Bearer ${await token()}` };
   const form = new FormData();
   form.set('content', 'multipart');
-  assert.equal((await send({ method: 'POST', headers, body: form })).status, 201);
+  assert.equal((await send({ method: 'POST', headers, body: form })).status, 202);
   form.set('photo', new Blob(['jpeg']), 'a.jpg');
   assert.equal((await send({ method: 'POST', headers, body: form })).status, 400);
   const tooBig = await send({ method: 'POST', headers: { ...headers, 'Content-Length': '300000' }, body: form });
@@ -220,7 +252,7 @@ test('file uploads are refused; multipart text is fine', async () => {
 
 test('GitHub trouble is reported, and a race is retried', async () => {
   failures = [409];
-  assert.equal((await postForm([['content', 'x']])).status, 201);
+  assert.equal((await postForm([['content', 'x']])).status, 202);
   failures = [401];
   const response = await postForm([['content', 'y'], ['mp-slug', 'y']]);
   assert.equal(response.status, 502);
