@@ -19,7 +19,9 @@
     "preview:cf": "npm run build && npx wrangler versions upload",
     "check-syndication": "node scripts/check-syndication.js",
     "article": "node scripts/new-article.js",
-    "print": "node scripts/new-print.js"
+    "print": "node scripts/new-print.js",
+    "test:micropub": "node --test micropub/",
+    "deploy:micropub": "wrangler deploy --config micropub/wrangler.jsonc"
   },
   "repository": {
     "type": "git",
@@ -47,6 +49,7 @@
     "dotenv": "^17.2.2",
     "eleventy-plugin-metagen": "^1.8.3",
     "gray-matter": "^4.0.3",
+    "jose": "^6.3.1",
     "markdown-it-footnote": "^4.0.0",
     "postcss": "^8.5.6",
     "postcss-cli": "^11.0.1",

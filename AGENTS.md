@@ -58,6 +58,20 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   `app/Sources/QuickPost/PostService.swift` must stay in sync with
   `scripts/new-note.js` and the Bridgy link conventions; build with
   `app/build.sh` (CLT only, no Xcode). See `app/README.md`.
+- **Micropub** (`micropub/`): a separate Worker, `michaelbishop-micropub`, that
+  commits notes, replies and articles to `main` from any Micropub client. Text
+  only, create only: photos, edits and deletes are refused. It writes the same
+  files as QuickPost and `scripts/new-article.js`, so keep all of them in sync.
+  Tests: `npm run test:micropub`. Workers Builds does not deploy it; use
+  `npm run deploy:micropub`.
+  - Sign-in is **IndieKey** (indieauth.com is deprecated). The Worker verifies
+    IndieKey's signed tokens itself, so `ENDPOINT` in `micropub/wrangler.jsonc`
+    must equal the home page's `rel="micropub"` link exactly, and `ISSUER` must
+    be set or it refuses every request.
+  - Secret: `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write):
+    `npx wrangler secret put GITHUB_TOKEN --config micropub/wrangler.jsonc`.
+  - It doesn't use `@benjifs/micropub`, which can't verify those tokens, logs
+    request bodies, and sends no `User-Agent`, which GitHub rejects from Workers.
 - **Dates must be explicit in frontmatter.** Workers Builds uses a shallow
   clone, so 11ty's `"git Created"` / `"git Last Modified"` silently resolve to
   build time in production (every post dated "today"). The `"git Created"`

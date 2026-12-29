@@ -1,0 +1,377 @@
+/**
+ * Micropub endpoint for michaelbishop.me: text posts only.
+ *
+ * Takes a note, reply or article from a Micropub client, checks its IndieKey
+ * access token, and commits a markdown file to main. Workers Builds and the
+ * syndicate workflow take it from there, exactly as they do for QuickPost.
+ *
+ * The files must stay in step with scripts/new-note.js, scripts/new-article.js
+ * and app/Sources/QuickPost/PostService.swift.
+ */
+
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+
+const MAX_BODY_BYTES = 256 * 1024;
+
+const FEDIVERSE = 'https://fed.brid.gy/';
+const BLUESKY = 'https://brid.gy/publish/bluesky';
+
+const CONFIG = {
+  'syndicate-to': [
+    { uid: FEDIVERSE, name: 'Fediverse', checked: true },
+    { uid: BLUESKY, name: 'Bluesky', checked: true },
+  ],
+  'post-types': [
+    { type: 'note', name: 'Note' },
+    { type: 'reply', name: 'Reply' },
+    { type: 'article', name: 'Article' },
+  ],
+};
+
+// Micropub says to ignore properties we don't know, but quietly dropping one
+// of these would publish something other than what was asked for.
+const UNSUPPORTED = [
+  'photo', 'video', 'audio', 'like-of', 'repost-of', 'bookmark-of', 'rsvp', 'checkin',
+];
+
+const REQUIRED_SETTINGS = ['ME', 'ENDPOINT', 'ISSUER', 'JWKS_URL', 'GITHUB_REPO', 'GITHUB_TOKEN', 'TIME_ZONE'];
+
+class MicropubError extends Error {
+  constructor(status, code, description) {
+    super(description);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const badRequest = (description) => new MicropubError(400, 'invalid_request', description);
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handle(request, env);
+    } catch (error) {
+      if (error instanceof MicropubError) {
+        return Response.json(
+          { error: error.code, error_description: error.message },
+          { status: error.status },
+        );
+      }
+      console.error('Unexpected error:', error?.message);
+      return Response.json(
+        { error: 'server_error', error_description: 'Something went wrong. Nothing was posted.' },
+        { status: 500 },
+      );
+    }
+  },
+};
+
+async function handle(request, env) {
+  const missing = REQUIRED_SETTINGS.filter((name) => !env[name]);
+  if (missing.length > 0) {
+    throw new MicropubError(500, 'server_error', `Not configured: ${missing.join(', ')}`);
+  }
+
+  const url = new URL(request.url);
+  if (url.pathname !== new URL(env.ENDPOINT).pathname) {
+    throw new MicropubError(404, 'not_found', 'Not found');
+  }
+
+  const headerToken = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
+
+  if (request.method === 'GET') {
+    await authorize(headerToken, env);
+    return answerQuery(url.searchParams.get('q'));
+  }
+  if (request.method !== 'POST') {
+    throw new MicropubError(405, 'invalid_request', 'Use GET or POST');
+  }
+
+  // Check a header token before reading the body, so strangers can't make us parse one.
+  let claims = headerToken && (await authorize(headerToken, env));
+  const { action, properties, bodyToken } = await readBody(request);
+
+  // Quill sends the same token both ways. Two different tokens is an error.
+  if (headerToken && bodyToken && headerToken !== bodyToken) {
+    throw badRequest('Two different access tokens were sent');
+  }
+  claims ||= await authorize(bodyToken, env);
+
+  if (action !== 'create') throw badRequest(`"${action}" is not supported yet`);
+  if (!claims.scope.split(' ').includes('create')) {
+    throw new MicropubError(403, 'insufficient_scope', 'This token does not have the "create" scope');
+  }
+
+  const location = await createPost(properties, env);
+  return new Response(null, { status: 201, headers: { Location: location } });
+}
+
+// --- Access tokens ---------------------------------------------------------
+
+const keySets = new Map();
+
+function keySet(url) {
+  if (!keySets.has(url)) keySets.set(url, createRemoteJWKSet(new URL(url)));
+  return keySets.get(url);
+}
+
+const TOKEN_ERRORS = [
+  errors.JWTClaimValidationFailed,
+  errors.JWTExpired,
+  errors.JWTInvalid,
+  errors.JWSInvalid,
+  errors.JWSSignatureVerificationFailed,
+  errors.JWKSNoMatchingKey,
+  errors.JOSEAlgNotAllowed,
+  errors.JOSENotSupported,
+];
+
+// https://indiekey.id/docs/resource-servers
+async function authorize(token, env) {
+  if (!token) throw new MicropubError(401, 'unauthorized', 'No access token was sent');
+
+  let claims;
+  try {
+    ({ payload: claims } = await jwtVerify(token, keySet(env.JWKS_URL), {
+      algorithms: ['RS256'],
+      typ: 'at+jwt',
+      issuer: env.ISSUER,
+      audience: env.ENDPOINT,
+      requiredClaims: ['exp', 'me', 'scope'],
+    }));
+  } catch (error) {
+    if (TOKEN_ERRORS.some((type) => error instanceof type)) {
+      throw new MicropubError(401, 'invalid_token', 'The access token is not valid or has expired');
+    }
+    console.error('Could not fetch signing keys:', error?.message);
+    throw new MicropubError(503, 'temporarily_unavailable', 'Could not check the access token. Try again.');
+  }
+
+  if (claims.me !== env.ME || typeof claims.scope !== 'string') {
+    throw new MicropubError(403, 'forbidden', 'This token is for a different website');
+  }
+  return claims;
+}
+
+// --- Requests --------------------------------------------------------------
+
+function answerQuery(q) {
+  if (q === 'config') return Response.json(CONFIG);
+  if (Object.hasOwn(CONFIG, q)) return Response.json({ [q]: CONFIG[q] });
+  throw badRequest(`The query "${q ?? ''}" is not supported`);
+}
+
+// Both body formats end up as { property: [values] }, the microformats2 shape.
+async function readBody(request) {
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
+    throw new MicropubError(413, 'invalid_request', 'Too large. Photos are not supported yet.');
+  }
+
+  const type = request.headers.get('content-type') ?? '';
+  if (type.includes('application/json')) return readJson(request);
+  if (type.includes('application/x-www-form-urlencoded') || type.includes('multipart/form-data')) {
+    return readForm(request);
+  }
+  throw badRequest('Send a form or JSON');
+}
+
+async function readJson(request) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') throw badRequest('The JSON could not be read');
+
+  const { action = 'create', access_token: bodyToken, type, properties = {} } = body;
+  if (action === 'create' && type?.[0] !== 'h-entry') throw badRequest('Only h-entry posts are supported');
+  if (!properties || Object.values(properties).some((values) => !Array.isArray(values))) {
+    throw badRequest('Every property must be a list');
+  }
+  return { action, properties, bodyToken };
+}
+
+async function readForm(request) {
+  const form = await request.formData().catch(() => null);
+  if (!form) throw badRequest('The form could not be read');
+
+  const properties = {};
+  for (const [key, value] of form) {
+    if (typeof value !== 'string') {
+      if (value.size === 0) continue; // an empty file input
+      throw badRequest('File uploads are not supported yet');
+    }
+    (properties[key.replace(/\[\]$/, '')] ??= []).push(value);
+  }
+
+  const { action: [action] = ['create'], access_token: [bodyToken] = [], h: [h] = ['entry'], ...rest } = properties;
+  if (action === 'create' && h !== 'entry') throw badRequest('Only h=entry posts are supported');
+  return { action, properties: rest, bodyToken };
+}
+
+// --- Posts -----------------------------------------------------------------
+
+const KINDS = {
+  note: { dir: 'notes', commit: 'Note' },
+  reply: { dir: 'replies', commit: 'Reply' },
+  article: { dir: 'articles', commit: 'Article' },
+};
+
+async function createPost(properties, env) {
+  const first = (name) => text(properties[name]?.[0]);
+
+  const unsupported = UNSUPPORTED.find((name) => properties[name]?.some(Boolean));
+  if (unsupported) throw badRequest(`"${unsupported}" is not supported yet`);
+  if (first('post-status') === 'draft') throw badRequest('Drafts are not supported: this would publish');
+  if (!['', 'public'].includes(first('visibility'))) throw badRequest('Only public posts are supported');
+
+  const content = first('content');
+  if (!content) throw badRequest('The post has no content');
+
+  const replyTo = first('in-reply-to');
+  if (replyTo && !/^https?:$/.test(URL.parse(replyTo)?.protocol)) throw badRequest('in-reply-to is not a web address');
+
+  const title = first('name');
+  const kind = replyTo ? 'reply' : title ? 'article' : 'note';
+  const { dir, commit } = KINDS[kind];
+
+  const published = first('published') ? new Date(first('published')) : new Date();
+  if (Number.isNaN(published.getTime())) throw badRequest('published is not a date');
+  const time = localTime(published, env.TIME_ZONE);
+
+  const chosen = slugify(first('mp-slug') || (kind === 'article' ? title : ''));
+  if (kind === 'article' && !chosen) throw badRequest('The title has no letters or numbers to make an address from');
+  // Second choice covers two posts in the same minute.
+  const slugs = chosen ? [chosen] : [`${kind}-${time.stamp}`, `${kind}-${time.stamp}${time.seconds}`];
+
+  for (const slug of slugs) {
+    const file = postFile({
+      kind,
+      slug,
+      title,
+      content,
+      replyTo,
+      date: time.iso,
+      summary: first('summary'),
+      categories: (properties.category ?? []).map(text).filter(Boolean),
+      targets: (properties['mp-syndicate-to'] ?? []).map(text),
+    });
+    if (await commitFile(`content/${dir}/${slug}.md`, file, `${commit}: ${slug}`, env)) {
+      return `${env.ME}${dir}/${slug}/`;
+    }
+  }
+  throw badRequest(`A post already exists at ${dir}/${slugs.at(-1)}`);
+}
+
+// JSON clients may send { html } or { value } for content, or a whole h-cite
+// for in-reply-to.
+function text(value) {
+  if (typeof value === 'string') return value.trim();
+  return text(value?.html ?? value?.value ?? value?.properties?.url?.[0] ?? '');
+}
+
+export function postFile({ kind, slug, title, content, replyTo, date, summary, categories, targets }) {
+  // JSON strings are valid YAML, so any text is safe here.
+  const yaml = JSON.stringify;
+  const lines = [];
+
+  if (kind === 'article') {
+    lines.push(`title: ${yaml(title)}`);
+    if (summary) lines.push(`excerpt: ${yaml(summary)}`);
+  }
+  lines.push(`date: ${date}`);
+  if (kind === 'reply') lines.push(`in-reply-to: ${yaml(replyTo)}`);
+  if (kind === 'article') lines.push(`permalink: /articles/${slug}/`);
+
+  const tags = kind === 'reply' ? categories : [kind, ...categories];
+  if (tags.length > 0) lines.push('tags:', ...tags.map((tag) => `  - ${yaml(tag)}`));
+
+  if (kind === 'article') {
+    // metagen writes these into attributes unescaped.
+    lines.push('meta:', `  title: ${yaml(escapeHtml(title))}`);
+    if (summary) lines.push(`  desc: ${yaml(escapeHtml(summary))}`);
+  }
+
+  // Markdown only: a stray {{ or {% typed on a phone would otherwise be run
+  // as Nunjucks and fail the whole site's build.
+  lines.push('templateEngineOverride: md');
+
+  const anchors = [];
+  // Replies are never federated (see article.njk).
+  if (targets.includes(FEDIVERSE) && kind !== 'reply') {
+    anchors.push(`<a class="u-bridgy-fed" href="${FEDIVERSE}" hidden="from-humans"></a>`);
+  }
+  if (targets.includes(BLUESKY)) anchors.push(`<a class="u-bridgy" href="${BLUESKY}"></a>`);
+
+  return `---\n${lines.join('\n')}\n---\n\n${[content, anchors.join('\n')].filter(Boolean).join('\n\n')}\n`;
+}
+
+function escapeHtml(value) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Matches scripts/new-note.js.
+function slugify(value) {
+  return value
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function localTime(date, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZoneName: 'longOffset',
+    })
+      .formatToParts(date)
+      .map(({ type, value }) => [type, value]),
+  );
+  const { year, month, day, hour, minute, second } = parts;
+  const offset = parts.timeZoneName.replace('GMT', '') || '+00:00';
+  return {
+    iso: `${year}-${month}-${day}T${hour}:${minute}:${second}${offset}`,
+    stamp: `${year}-${month}-${day}-${hour}${minute}`,
+    seconds: second,
+  };
+}
+
+// --- GitHub ----------------------------------------------------------------
+
+// True once committed, false if the file already exists.
+async function commitFile(path, content, message, env) {
+  const bytes = new TextEncoder().encode(content);
+  const body = JSON.stringify({
+    message,
+    branch: 'main',
+    content: btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')),
+  });
+
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/contents/${path}`, {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        'Content-Type': 'application/json',
+        // Workers send no User-Agent, and GitHub answers 403 without one.
+        'User-Agent': 'michaelbishop-micropub',
+      },
+      body,
+    });
+    if (response.ok) return true;
+
+    const detail = (await response.text()).slice(0, 300);
+    // Creating over an existing file fails because we sent no "sha" for it.
+    if (response.status === 422 && detail.includes('sha')) return false;
+    // main moved while GitHub was committing.
+    if (response.status === 409 && attempt < 3) continue;
+
+    console.error(`GitHub answered ${response.status}: ${detail}`);
+    throw new MicropubError(502, 'server_error', `GitHub refused the post (${response.status}). Nothing was posted.`);
+  }
+}
