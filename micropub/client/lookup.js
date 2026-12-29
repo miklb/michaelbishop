@@ -68,17 +68,21 @@ export async function details({ id, title, about }) {
   const values = (property) =>
     (claims[property] ?? []).filter(({ rank }) => rank !== 'deprecated').map(({ mainsnak }) => mainsnak.datavalue?.value).filter(Boolean);
 
-  const medium = values('P4947').length > 0 ? 'film' : 'series';
+  const [film] = values('P4947');
+  const [series] = values('P4983');
+  const medium = film ? 'film' : 'series';
   // Released, or for a series first shown. Times look like +1995-12-15T00:00:00Z.
   const years = [...values('P580'), ...values('P577')].map(({ time }) => time.slice(1, 5)).sort();
   const makers = values(medium === 'film' ? 'P57' : 'P170').slice(0, 3).map((maker) => maker.id);
+  // Wikipedia, or TMDB for what it has no article on: search() only finds what
+  // TMDB has.
   const article = sitelinks?.enwiki?.title;
   return {
     medium,
     title,
     year: years[0] ?? about.match(/\b(18|19|20)\d\d\b/)?.[0] ?? '',
     by: makers.length > 0 ? await names(makers) : '',
-    url: article ? `https://en.wikipedia.org/wiki/${encodeURIComponent(article.replaceAll(' ', '_'))}` : `https://www.wikidata.org/wiki/${id}`,
+    url: article ? `https://en.wikipedia.org/wiki/${encodeURIComponent(article.replaceAll(' ', '_'))}` : `https://www.themoviedb.org/${film ? `movie/${film}` : `tv/${series}`}`,
     wikidata: id,
   };
 }

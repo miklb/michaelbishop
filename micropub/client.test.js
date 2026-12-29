@@ -173,8 +173,11 @@ test('details: the first release, the directors, and a link', async () => {
   // An unknown date is a claim with no value.
   wikidata([Response.json({ entities: { Q9: { claims: { P4983: [claim('1')], P580: [{ rank: 'normal', mainsnak: {} }] } } } })]);
   assert.deepEqual(await details({ id: 'Q9', title: 'X', about: 'series (2022–)' }), {
-    medium: 'series', title: 'X', year: '2022', by: '', url: 'https://www.wikidata.org/wiki/Q9', wikidata: 'Q9',
+    medium: 'series', title: 'X', year: '2022', by: '', url: 'https://www.themoviedb.org/tv/1', wikidata: 'Q9',
   });
+
+  wikidata([Response.json({ entities: { Q10: { claims: { P4947: [claim('2')] }, sitelinks: {} } } })]);
+  assert.equal((await details({ id: 'Q10', title: 'Y', about: '' })).url, 'https://www.themoviedb.org/movie/2');
 });
 
 test('when Wikidata is busy or down, it says what to do', async () => {
