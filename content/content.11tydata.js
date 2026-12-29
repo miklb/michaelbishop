@@ -1,4 +1,5 @@
 import { fullUrl } from "../_config/photos.js";
+import { watchedFacts } from "../_config/watched.js";
 import siteMeta from "../_data/meta.json" with { type: "json" };
 
 // Alias hyphenated frontmatter keys to underscore versions for Nunjucks compatibility
@@ -84,9 +85,9 @@ export default {
             // the note's own words instead. Their image stays the site card
             // from _data/meta.json: the card generator is articles-only, and
             // a QuickPost note can't commit a PNG with itself.
-            const isPost = /\/(notes|replies|prints|photos)\//.test(data.page.inputPath || "");
+            const isPost = /\/(notes|replies|prints|photos|watched)\//.test(data.page.inputPath || "");
             if (isPost) {
-                const text = plainText(data.page.rawInput) || photo?.alt;
+                const text = plainText(data.page.rawInput) || photo?.alt || (data.watched && watchedFacts(data.watched));
                 if (data.title || text) {
                     meta.title = escapeHtml(data.title || clip(text, 70));
                 }

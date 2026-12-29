@@ -86,8 +86,8 @@ form[inert] { opacity: 0.6; }
 #message:not(:empty) { padding-block: 0.875rem; border-block-end: 1px solid var(--rule); font-size: 1.125rem; }
 #message.error { color: var(--brand); }
 
-form > label { display: block; padding-block: 0.75rem; border-block-end: 1px solid var(--rule); }
-form > label > span:not(.hidden) { display: block; color: var(--text2); font-size: 0.8125rem; }
+form > label, .pair > label { display: block; padding-block: 0.75rem; border-block-end: 1px solid var(--rule); }
+:is(form, .pair) > label > span:not(.hidden) { display: block; color: var(--text2); font-size: 0.8125rem; }
 
 .line, textarea {
   display: block;
@@ -101,7 +101,7 @@ form > label > span:not(.hidden) { display: block; color: var(--text2); font-siz
   font: inherit; /* 20px: under 16px, iPhones zoom the page in */
 }
 .title { font-size: 1.5rem; }
-form > label:focus-within { border-color: var(--brand); }
+:is(form, .pair) > label:focus-within { border-color: var(--brand); }
 ::placeholder, .empty { color: var(--text2); opacity: 1; }
 
 .content { flex: 1; display: flex; }
@@ -116,6 +116,16 @@ textarea { flex: 1; min-block-size: 10rem; resize: none; field-sizing: content; 
 #photos .cover:disabled { color: var(--text2); }
 #photos .remove { min-block-size: 2.75rem; border: 0; background: none; color: var(--text2); font-size: 1.5rem; }
 #photos li:focus-within { border-color: var(--brand); }
+
+.pair { display: flex; gap: 1.25rem; }
+.pair > label { flex: 1; min-inline-size: 0; }
+
+.lookup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 1.25rem; border-block-end: 1px solid var(--rule); }
+.lookup button { min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: var(--brand); }
+#by { color: var(--text2); font-size: 1.125rem; }
+#results { flex: 0 0 100%; padding: 0; list-style: none; }
+#results button { inline-size: 100%; padding-block: 0.625rem; border-block-start: 1px solid var(--rule); color: var(--text1); font: inherit; letter-spacing: 0; line-height: 1.3; text-align: start; }
+#results small { display: block; color: var(--text2); font-size: 1rem; }
 
 #add-photos { position: relative; display: flex; align-items: center; min-block-size: 2.75rem; padding: 0; }
 #add-photos span { color: var(--brand); font-size: 0.9375rem; }

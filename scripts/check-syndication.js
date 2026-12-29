@@ -31,7 +31,7 @@ import { readdir, readFile } from 'fs/promises'
 import { join } from 'path'
 import matter from 'gray-matter'
 
-const POST_DIRS = ['content/notes', 'content/replies', 'content/prints', 'content/photos']
+const POST_DIRS = ['content/notes', 'content/replies', 'content/prints', 'content/photos', 'content/watched']
 
 const args = process.argv.slice(2)
 let failWithinDays = 7

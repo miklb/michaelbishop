@@ -1,26 +1,34 @@
 import { accessToken, finishSignIn, isSignedIn, SignedOut, signOut, startSignIn } from './auth.js';
+import { details, search } from './lookup.js';
 import { forgetPicture, keepPicture, recallPicture, shrink, thumbnail } from './photos.js';
 
 const ENDPOINT = '/micropub';
 const MEDIA_ENDPOINT = '/media';
 const POLL_EVERY = 5_000;
 const GIVE_UP_AFTER = 5 * 60_000;
+// Bridgy Fed ignores posts older than this.
+const NEWS_FOR = 14 * 24 * 60 * 60_000;
 
 const form = document.querySelector('form');
 const button = document.querySelector('#post');
 const signOutButton = document.querySelector('#sign-out');
 const message = document.querySelector('#message');
 const targets = document.querySelector('.targets');
-const { kind, room, content, title, summary, date, replyTo, fediverse, bluesky } = form.elements;
+const seasonLabel = document.querySelector('#season');
+const lookUpButton = document.querySelector('#look-up');
+const results = document.querySelector('#results');
+const by = document.querySelector('#by');
+const { kind, room, content, title, medium, year, season, summary, date, replyTo, fediverse, bluesky } = form.elements;
 
 // --- Draft -----------------------------------------------------------------
 
-const fields = { content, title, summary, date, replyTo };
+const fields = { content, title, year, season, summary, date, replyTo };
 let draft = JSON.parse(localStorage.getItem('draft') ?? '{}');
 
 function showDraft() {
   kind.value = draft.kind ?? 'note';
   room.value = draft.room ?? 'photos';
+  medium.value = draft.medium ?? 'film';
   for (const [name, field] of Object.entries(fields)) field.value = draft[name] ?? '';
   fediverse.checked = draft.fediverse ?? true;
   bluesky.checked = draft.bluesky ?? true;
@@ -43,21 +51,32 @@ function showKind() {
     // Disabled fields are neither checked nor sent.
     for (const field of part.querySelectorAll('input')) field.disabled = part.hidden;
   }
+  const watched = kind.value === 'watched';
+  seasonLabel.hidden = medium.value !== 'series';
+  season.disabled = !watched || seasonLabel.hidden;
+  title.enterKeyHint = watched ? 'search' : 'next';
+  by.textContent = draft.found?.by ?? '';
   const gallery = kind.value === 'gallery';
-  content.placeholder = gallery ? 'Anything to say about it?' : 'What’s on your mind?';
-  content.required = !gallery && photos().length === 0;
+  content.placeholder = gallery || watched ? 'Anything to say about it?' : 'What’s on your mind?';
+  content.required = !gallery && !watched && photos().length === 0;
   photoInput.required = gallery && photos().length === 0;
   // Safari shows today's date in an empty date field, as if it were filled in.
   date.classList.toggle('empty', !date.value);
-  // Old work posted now isn't news.
-  targets.hidden = gallery && date.value !== '';
+  // Old work posted now isn't news. Nor is something watched, until there is
+  // something to say about it: it then goes in the log as well (_config/watched.js).
+  const said = content.value.trim() !== '' || photos().length > 0;
+  const recent = !date.value || Date.now() - new Date(date.value) < NEWS_FOR;
+  targets.hidden = (gallery && date.value !== '') || (watched && !(said && recent));
 }
 
-form.addEventListener('input', () => {
+form.addEventListener('input', ({ target }) => {
+  // Changed by hand, so it may no longer be what was looked up.
+  if ([title, year].includes(target) || target.name === 'medium') draft.found = undefined;
   showKind();
   saveDraft({
     kind: kind.value,
     room: room.value,
+    medium: medium.value,
     ...Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.value])),
     fediverse: fediverse.checked,
     bluesky: bluesky.checked,
@@ -69,8 +88,53 @@ form.addEventListener('input', () => {
 form.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || !event.target.matches('.line')) return;
   event.preventDefault();
-  content.focus();
+  if (event.target === title && kind.value === 'watched') lookUp();
+  else content.focus();
 });
+
+// --- Looking up a film or series -------------------------------------------
+
+lookUpButton.addEventListener('click', lookUp);
+
+async function lookUp() {
+  if (!title.value.trim()) return title.focus();
+  await whileBusy('Looking it up…', async () => {
+    const found = await search(title.value);
+    results.replaceChildren(...found.map(resultItem));
+    if (found.length === 0) show('Wikidata has nothing by that name. You can fill it in yourself.');
+  });
+  results.querySelector('button')?.focus();
+}
+
+function resultItem(result) {
+  const item = document.createElement('li');
+  const pick = document.createElement('button');
+  const about = document.createElement('small');
+  pick.type = 'button';
+  about.textContent = result.about;
+  pick.append(result.title, about);
+  pick.addEventListener('click', () => whileBusy('Getting the details…', async () => {
+    const { medium: type, title: name, year: released, ...found } = await details(result);
+    results.replaceChildren();
+    saveDraft({ medium: type, title: name, year: released, season: '', found });
+    edited();
+    showDraft();
+  }));
+  item.append(pick);
+  return item;
+}
+
+async function whileBusy(text, work) {
+  busy();
+  show(text);
+  try {
+    await work();
+    if (message.textContent === text) show('');
+  } catch (error) {
+    showError(error);
+  }
+  showSession();
+}
 
 // --- Photos ----------------------------------------------------------------
 
@@ -194,10 +258,12 @@ form.addEventListener('submit', async (event) => {
     const url = await locationOf(await micropub(ENDPOINT, { method: 'POST', body: postBody() }));
     show('');
     localStorage.setItem('publishing', JSON.stringify({ url, since: Date.now() }));
-    // Start afresh, with both switches back on.
+    // Start afresh, with both switches back on. Films come in batches.
     for (const { id } of photos()) forgetPicture(id);
     draft = {};
     localStorage.removeItem('draft');
+    if (kind.value === 'watched') saveDraft({ kind: 'watched' });
+    results.replaceChildren();
     showDraft();
     showPhotos();
     watch();
@@ -236,7 +302,20 @@ function postBody() {
   for (const target of [fediverse, bluesky]) {
     if (target.checked && !target.disabled && !targets.hidden) body.append('mp-syndicate-to[]', target.value);
   }
-  return body;
+  return kind.value === 'watched' ? withWatched(body) : body;
+}
+
+// A form can't hold an h-cite, so this goes as JSON.
+function withWatched(body) {
+  const properties = {};
+  for (const [name, value] of body) {
+    if (name !== 'h') (properties[name.replace('[]', '')] ??= []).push(value);
+  }
+  const { by: author, url, wikidata: uid } = draft.found ?? {};
+  const cite = { name: title.value, category: medium.value, published: year.value, season: season.disabled ? '' : season.value, author, url, uid };
+  const given = Object.entries(cite).filter(([, value]) => value);
+  properties['watch-of'] = [{ type: ['h-cite'], properties: Object.fromEntries(given.map(([name, value]) => [name, [value]])) }];
+  return new Blob([JSON.stringify({ type: ['h-entry'], properties })], { type: 'application/json' });
 }
 
 async function micropub(url, options = {}) {

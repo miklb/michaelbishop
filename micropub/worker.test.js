@@ -5,6 +5,7 @@ import matter from 'gray-matter';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import sharp from 'sharp';
 import { addPhotos, MEDIA_URL, photosHtml } from '../_config/photos.js';
+import { isCatalogueOnly, watchedCite, watchedFacts, watchedName } from '../_config/watched.js';
 import { stripMetadata } from './media.js';
 import worker, { localTime } from './worker.js';
 
@@ -441,6 +442,102 @@ test('an incomplete gallery is refused, and so is an unknown room', async () => 
   }
   assert.equal(files.size, 0);
   assert.equal((await gallery({ 'mp-channel': 'default' })).headers.get('location'), `${env.ME}articles/birds/`);
+});
+
+// --- Watched ---
+
+const HEAT = { name: 'Heat', category: 'film', published: '1995', author: 'Michael Mann', url: 'https://en.wikipedia.org/wiki/Heat_(1995_film)', uid: 'Q42198' };
+const watch = (cite, properties = {}) => {
+  const listed = Object.fromEntries(Object.entries(cite).map(([name, value]) => [name, [value]]));
+  return postJson({ type: ['h-entry'], properties: { published: [at[1]], 'watch-of': [{ type: ['h-cite'], properties: listed }], ...properties } });
+};
+
+test('a film watched needs no words, and records what was looked up', async () => {
+  const response = await watch(HEAT, { content: [''] });
+  assert.equal(response.status, 202);
+  assert.equal(response.headers.get('location'), `${env.ME}watched/heat-1995/`);
+  assert.equal(only().path, 'content/watched/heat-1995.md');
+  assert.equal(
+    only().file,
+    `---
+date: 2026-12-28T19:18:07-05:00
+permalink: /watched/heat-1995/
+watched:
+  medium: film
+  title: "Heat"
+  year: 1995
+  by: "Michael Mann"
+  url: "https://en.wikipedia.org/wiki/Heat_(1995_film)"
+  wikidata: Q42198
+tags:
+  - "watch"
+templateEngineOverride: md
+---
+
+
+`,
+  );
+  assert.deepEqual(commits, [{ message: 'Watched: heat-1995', branch: 'main' }]);
+});
+
+test('a season, an accent, and a title with nothing to make an address from', async () => {
+  await watch({ name: 'Shōgun', category: 'series', published: '2024', season: '1' });
+  assert.deepEqual(matter(files.get('content/watched/shogun-season-1.md')).data.watched, { medium: 'series', title: 'Shōgun', year: 2024, season: 1 });
+  await watch({ name: '乱', category: 'film', published: '1985' });
+  assert.ok(files.has('content/watched/watch-2026-12-28-1918.md'));
+  await watch({ name: 'It\'s "odd": a\nb', category: 'film' });
+  assert.equal(matter(files.get('content/watched/its-odd-a-b.md')).data.watched.title, 'It\'s "odd": a\nb');
+});
+
+test('watching it again is another post; sending it twice is not', async () => {
+  await watch(HEAT);
+  assert.match((await watch(HEAT)).headers.get('location'), /heat-1995\/$/);
+  assert.equal(commits.length, 1);
+  const again = await watch(HEAT, { published: ['2027-01-02T12:00:00-05:00'] });
+  assert.match(again.headers.get('location'), /heat-1995-2027-01-02\/$/);
+});
+
+test('something watched that makes no sense is refused', async () => {
+  for (const [cite, properties, reason] of [
+    [{ ...HEAT, name: '' }, {}, /name/],
+    [{ ...HEAT, category: 'opera' }, {}, /film/],
+    [{ ...HEAT, published: 'mid-nineties' }, {}, /four digits/],
+    [{ ...HEAT, season: '2' }, {}, /season/],
+    [{ ...HEAT, category: 'series', season: 'two' }, {}, /season/],
+    [{ ...HEAT, url: 'javascript:alert(1)' }, {}, /web address/],
+    [{ ...HEAT, uid: 'Q1\npermalink: /' }, {}, /Wikidata/],
+    [HEAT, { 'in-reply-to': ['https://example.com/'] }, /reply/],
+  ]) {
+    const response = await watch(cite, properties);
+    assert.equal(response.status, 400, String(reason));
+    assert.match((await response.json()).error_description, reason);
+  }
+  assert.equal((await postForm([['watch-of', 'https://example.com/film']])).status, 400);
+  assert.equal(files.size, 0);
+});
+
+test('it is a post once something is said about it, and only then', async () => {
+  const listed = (path) => {
+    const { data, content } = matter(files.get(path));
+    return isCatalogueOnly({ data: { ...data, page: { rawInput: content } } });
+  };
+  await watch(HEAT, { 'mp-syndicate-to': both.map(([, target]) => target) });
+  assert.equal(listed('content/watched/heat-1995.md'), true);
+  await watch({ ...HEAT, name: 'Ronin' }, { content: ['The car chase.'], 'mp-syndicate-to': both.map(([, target]) => target) });
+  assert.equal(listed('content/watched/ronin-1995.md'), false);
+  assert.match(files.get('content/watched/ronin-1995.md'), /u-bridgy-fed[^]*u-bridgy"/);
+  await postForm([['content', ''], ['photo', (await upload(await photo())).headers.get('location')], ['mp-photo-alt', 'x'], ['mp-slug', 'n']]);
+  assert.equal(listed('content/notes/n.md'), false);
+});
+
+test('names and facts read well with whatever is known', () => {
+  assert.equal(watchedName({ title: 'Heat', year: 1995 }), 'Heat (1995)');
+  assert.equal(watchedName({ title: 'Slow Horses', year: 2022, season: 4 }), 'Slow Horses, season 4');
+  assert.equal(watchedName({ title: 'Heat' }), 'Heat');
+  assert.equal(watchedFacts({ medium: 'film', year: 1995, by: 'Michael Mann' }), 'Film · 1995 · Michael Mann');
+  assert.equal(watchedFacts({ medium: 'series' }), 'Series');
+  const cite = watchedCite({ title: '<b>&"', url: 'https://example.com/?a="&b' });
+  assert.equal(cite, '<cite class="u-watch-of h-cite"><a class="u-url p-name" href="https://example.com/?a=&quot;&amp;b">&lt;b&gt;&amp;&quot;</a></cite>');
 });
 
 test('photos go between the text and the Bridgy links', () => {

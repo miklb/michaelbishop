@@ -19,7 +19,9 @@ globalThis.fetch = async (url, { body }) => {
   await new Promise((resolve) => setTimeout(resolve, 5));
   return answer(requests.length);
 };
+const realFetch = globalThis.fetch;
 beforeEach(() => {
+  globalThis.fetch = realFetch;
   saved.clear();
   visited = null;
   requests = [];
@@ -27,6 +29,8 @@ beforeEach(() => {
 });
 
 const { accessToken, finishSignIn, isSignedIn, ISSUER, SignedOut, signOut, startSignIn } = await import('./client/auth.js');
+
+const { details, search } = await import('./client/lookup.js');
 
 const grant = (n) => Response.json({ access_token: `access-${n}`, refresh_token: `refresh-${n}`, expires_in: 3600, me: ME });
 const signedIn = (expires) => saved.set('tokens', JSON.stringify({ access: 'access-0', refresh: 'refresh-0', expires }));
@@ -108,6 +112,75 @@ test('signing out cancels the token at IndieKey, and works offline', async () =>
   await signOut();
   assert.equal(isSignedIn(), false);
   assert.deepEqual(requests, [{ url: 'https://indiekey.id/revoke', token: 'access-0' }]);
+});
+
+// Wikidata's answers, cut down to what lookup.js reads.
+function wikidata(answers) {
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(new URL(url).searchParams);
+    return answers.shift();
+  };
+  return asked;
+}
+const claim = (value, rank = 'normal') => ({ rank, mainsnak: { datavalue: { value } } });
+
+test('a lookup puts the exact title first, then the best known', async () => {
+  const found = (title, links) => ({ title, pageprops: { 'wb-sitelinks': String(links) } });
+  const named = (label, about, ...aliases) => ({
+    labels: label ? { en: { value: label } } : {},
+    descriptions: about ? { en: { value: about } } : {},
+    aliases: { en: aliases.map((value) => ({ value })) },
+  });
+  const asked = wikidata([
+    Response.json({ query: { pages: [found('Q1', 50), found('Q2', 9), found('Q3', 60), { title: 'Q4' }, found('Q5', 99)] } }),
+    Response.json({ entities: {
+      Q1: named('The Heat', '2013 film', 'Heat'), Q2: named('Heat', '1972 film'), Q3: named('HEAT', '1995 film'), Q4: named(''), Q5: named('Heat Wave'),
+    } }),
+  ]);
+  assert.deepEqual(await search('heat'), [
+    { id: 'Q3', title: 'HEAT', about: '1995 film' },
+    { id: 'Q2', title: 'Heat', about: '1972 film' },
+    { id: 'Q1', title: 'The Heat', about: '2013 film' },
+    { id: 'Q5', title: 'Heat Wave', about: '' },
+  ]);
+  assert.equal(asked[0].get('gsrsearch'), 'heat haswbstatement:P4947|P4983');
+  assert.equal(asked[1].get('ids'), 'Q1|Q2|Q3|Q4|Q5');
+});
+
+test('nothing found is an empty list, and search characters are left out', async () => {
+  const asked = wikidata([Response.json({ batchcomplete: true })]);
+  assert.deepEqual(await search('Mission: "Impossible"|x'), []);
+  assert.equal(asked[0].get('gsrsearch'), 'Mission   Impossible  x haswbstatement:P4947|P4983');
+});
+
+test('details: the first release, the directors, and a link', async () => {
+  wikidata([
+    Response.json({ entities: { Q3: {
+      claims: {
+        P4947: [claim('949')],
+        P577: [claim({ time: '+1996-02-00T00:00:00Z' }), claim({ time: '+1995-12-15T00:00:00Z' }), claim({ time: '+1901-01-01T00:00:00Z' }, 'deprecated')],
+        P57: [claim({ id: 'Q7' }), claim({ id: 'Q8' })],
+      },
+      sitelinks: { enwiki: { title: 'Heat (1995 film)' } },
+    } } }),
+    Response.json({ entities: { Q7: { labels: { en: { value: 'A' } } }, Q8: { labels: { en: { value: 'B' } } } } }),
+  ]);
+  assert.deepEqual(await details({ id: 'Q3', title: 'Heat', about: '' }), {
+    medium: 'film', title: 'Heat', year: '1995', by: 'A and B', url: 'https://en.wikipedia.org/wiki/Heat_(1995_film)', wikidata: 'Q3',
+  });
+
+  // An unknown date is a claim with no value.
+  wikidata([Response.json({ entities: { Q9: { claims: { P4983: [claim('1')], P580: [{ rank: 'normal', mainsnak: {} }] } } } })]);
+  assert.deepEqual(await details({ id: 'Q9', title: 'X', about: 'series (2022–)' }), {
+    medium: 'series', title: 'X', year: '2022', by: '', url: 'https://www.wikidata.org/wiki/Q9', wikidata: 'Q9',
+  });
+});
+
+test('when Wikidata is busy or down, it says what to do', async () => {
+  wikidata([new Response('', { status: 429 }), new Response('', { status: 503 })]);
+  await assert.rejects(search('x'), /minute/);
+  await assert.rejects(search('x'), /yourself/);
 });
 
 test('the client agrees with the Worker and with its own metadata', () => {

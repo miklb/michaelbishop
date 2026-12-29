@@ -23,6 +23,7 @@
         <label><input type="radio" name="kind" value="reply"><span>Reply</span></label>
         <label><input type="radio" name="kind" value="article"><span>Article</span></label>
         <label><input type="radio" name="kind" value="gallery"><span>Gallery</span></label>
+        <label><input type="radio" name="kind" value="watched"><span>Watched</span></label>
       </fieldset>
       <button id="post">Post</button>
     </header>
@@ -37,13 +38,33 @@
       <label><input type="radio" name="room" value="photos" checked>Photos</label>
       <label><input type="radio" name="room" value="prints">Prints</label>
     </div>
-    <label data-for="article gallery" hidden><span>Title</span>
+    <label data-for="article gallery watched" hidden><span>Title</span>
       <input class="line title" name="title" required enterkeyhint="next">
     </label>
+    <div class="lookup" data-for="watched" hidden>
+      <button id="look-up" type="button">Look it up</button>
+      <span id="by"></span>
+      <ul id="results"></ul>
+    </div>
+    <div class="rooms" role="radiogroup" aria-labelledby="it-is-a" data-for="watched" hidden>
+      <span id="it-is-a">It’s a</span>
+      <label><input type="radio" name="medium" value="film" checked>Film</label>
+      <label><input type="radio" name="medium" value="series">Series</label>
+    </div>
+    <div class="pair" data-for="watched" hidden>
+      <label><span>Year it came out</span>
+        <input class="line" name="year" inputmode="numeric" pattern="[0-9]{4}" title="Four digits">
+      </label>
+      <label id="season"><span>Season</span>
+        <input class="line" name="season" inputmode="numeric" pattern="[1-9][0-9]{0,2}" title="A number">
+      </label>
+    </div>
     <label data-for="article" hidden><span>Summary (optional)</span>
       <input class="line" name="summary" enterkeyhint="next">
     </label>
-    <label data-for="gallery" hidden><span>Date, if it’s older work: it then stays on your site only</span>
+    <label data-for="gallery watched" hidden>
+      <span data-for="gallery">Date, if it’s older work: it then stays on your site only</span>
+      <span data-for="watched">Watched on, if not today</span>
       <input class="line" name="date" type="date">
     </label>
     <label class="content"><span class="hidden">Text</span>

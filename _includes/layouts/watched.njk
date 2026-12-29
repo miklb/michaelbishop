@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="{{ lang or site.lang or 'en' }}">
+
+    {% include "head.njk" %}
+
+    <body class="list-page">
+        <div class="site-container">
+            <div class="site-grid">
+                {% include "header.njk" %}
+                <main class="content">
+                    <header class="gallery-intro">
+                        <h1>{{ title }}</h1>
+                        <div class="gallery-intro__note">
+                            {{ content | safe }}
+                        </div>
+                    </header>
+
+                    {% set items = collections[collection] %}
+                    {% if items | length %}
+                        <div class="watched h-feed">
+                            <span class="visually-hidden p-name">{{ title }}</span>
+                            {# Tampa's date, not UTC's: most of this is watched in the evening. #}
+                            {% set year = "" %}
+                            {%- for post in items -%}
+                                {% set postYear = post.date | readableDate("yyyy", "America/New_York") %}
+                                {% if postYear != year %}
+                                    {% set year = postYear %}
+                                    <h2 class="watched__year eyebrow">{{ year }}</h2>
+                                {% endif %}
+                                <article class="watched__item h-entry">
+                                    <time class="watched__date dt-published" datetime="{{ post.date | htmlDateString }}">{{ post.date | readableDate("dd LLL", "America/New_York") }}</time>
+                                    <div>
+                                        <h3 class="watched__title"><a class="u-url p-name" href="{{ post.url }}">{{ post.data.watched.title }}{% if post.data.watched.season %}, season {{ post.data.watched.season }}{% endif %}</a></h3>
+                                        <p class="watched__facts">{{ post.data.watched | watchedFacts }}</p>
+                                        {% if not (post | isCatalogueOnly) %}
+                                            <p class="watched__words p-summary">{{ post.data.meta.desc | safe }}</p>
+                                        {% endif %}
+                                    </div>
+                                    <a class="p-author h-card" href="{{ site.url }}" hidden="hidden">{{ site.author.name }}</a>
+                                </article>
+                            {%- endfor -%}
+                        </div>
+                    {% else %}
+                        <p class="gallery__empty">Nothing here yet.</p>
+                    {% endif %}
+                </main>
+
+                {% include "footer.njk" %}
+            </div>
+        </div>
+        {% getBundle "fontawesome" %}
+    </body>
+</html>

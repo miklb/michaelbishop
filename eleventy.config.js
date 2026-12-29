@@ -14,6 +14,7 @@ import pluginFilters from "./_config/filters.js";
 import pluginMentions from "./_config/mentions.js";
 import pluginPhotos from "./_config/photos.js";
 import pluginUnfurl, { processUnfurlForRSS } from "./_config/unfurl.js";
+import pluginWatched, { isCatalogueOnly } from "./_config/watched.js";
 
 // Add markdown-it configuration with footnotes
 const markdownItOptions = {
@@ -74,7 +75,7 @@ export default async function(eleventyConfig) {
         return collectionApi.getAll()
             .filter(item => {
                 // Exclude navigation pages and archives
-                return !item.data.eleventyNavigation && !item.inputPath.includes("/archives.html");
+                return !item.data.eleventyNavigation && !item.inputPath.includes("/archives.html") && !isCatalogueOnly(item);
             })
             // Oldest first: the feed plugin's template applies `| reverse`,
             // so ascending here is what lands newest-first in feed.xml.
@@ -97,7 +98,7 @@ export default async function(eleventyConfig) {
                                        outputPath.endsWith(".txt") ||
                                        outputPath.endsWith(".webmanifest");
                 
-                return !isNavPage && !isArchivesPage && !isGeneratedFile;
+                return !isNavPage && !isArchivesPage && !isGeneratedFile && !isCatalogueOnly(item);
             })
             .sort((a, b) => {
                 // Sort by date, newest first
@@ -109,7 +110,7 @@ export default async function(eleventyConfig) {
     // tag collection would be wrong here: `photo` is already a frontmatter tag
     // on an older note, so collections.photo is not "the photos room". The nav
     // leaves a room out until it has something in it (header.njk).
-    for (const kind of ["articles", "prints", "photos"]) {
+    for (const kind of ["articles", "prints", "photos", "watched"]) {
         eleventyConfig.addCollection(kind, function(collectionApi) {
             return collectionApi.getFilteredByGlob(`./content/${kind}/*.md`)
                 .sort((a, b) => b.date - a.date);
@@ -197,6 +198,7 @@ export default async function(eleventyConfig) {
 	eleventyConfig.addPlugin(pluginUnfurl);
 	eleventyConfig.addPlugin(pluginPhotos);
 	eleventyConfig.addPlugin(pluginMentions);
+	eleventyConfig.addPlugin(pluginWatched);
 
     // Stamp the deployed commit so CI can tell when a new build is actually
     // serving. A changed post's URL returns 200 from the *previous* build

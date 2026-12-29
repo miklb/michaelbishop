@@ -20,7 +20,8 @@ const SYNDICATABLE = {
   replies: 'replies',
   articles: 'articles',
   prints: 'prints',
-  photos: 'photos'
+  photos: 'photos',
+  watched: 'watched'
 }
 
 // Posts older than this are never syndicated — see the guard in main().

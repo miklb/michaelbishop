@@ -20,12 +20,13 @@
 #}
 <article class="entry h-entry">
     <p class="entry__kicker eyebrow">
-        <time class="dt-published" datetime="{{ item.date | htmlDateString }}">{{ item.date | readableDate("dd LLL yyyy") }}</time>
+        <time class="dt-published" datetime="{{ item.date | htmlDateString }}">{{ item.date | readableDate("dd LLL yyyy", "America/New_York" if item.data.watched else "utc") }}</time>
         <span class="entry__type">
             {%- if "print" in item.data.tags -%}Print
             {%- elif "photo" in item.data.tags -%}Photo
             {%- elif "reply" in item.data.tags -%}Reply
             {%- elif "article" in item.data.tags -%}Article
+            {%- elif "watch" in item.data.tags -%}Watched
             {%- else -%}Note
             {%- endif -%}
         </span>
@@ -37,9 +38,13 @@
 
     {% if item.data.title %}
         <h2 class="entry__title p-name">
-            <a class="u-url" href="{{ item.url }}">{{ item.data.title }}</a>
+            <a class="u-url" href="{{ item.url }}">{{ item.data.watched | watchedName if item.data.watched else item.data.title }}</a>
         </h2>
-        {% if item.data.photos | length and "article" not in item.data.tags %}
+        {% if item.data.watched %}
+            <div class="entry__body e-content">
+                {{ itemBody | safe }}
+            </div>
+        {% elif item.data.photos | length and "article" not in item.data.tags %}
             {# A print or album: its cover here, the rest on its own page. #}
             <div class="entry__media e-content">
                 <a href="{{ item.url }}">{{ item.data.photos[0] | photoHtml("(min-width: 55rem) 52rem, 92vw") | safe }}</a>
