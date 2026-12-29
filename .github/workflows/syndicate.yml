@@ -87,20 +87,27 @@ jobs:
 
       - name: Syndicate changed posts
         if: steps.changed.outputs.files != ''
+        env:
+          FILES: ${{ steps.changed.outputs.files }}
         run: |
-          echo "Changed posts:"; printf '%s\n' "${{ steps.changed.outputs.files }}"
+          # FILES has one path per line, and is unquoted below so that each
+          # becomes its own argument. Pasted into the script as ${{ }}, every
+          # line after the first ran as a command of its own.
+          echo "Changed posts:"; printf '%s\n' "$FILES"
           # send-webmentions.js additionally polls each post's own URL (covers
           # brand-new pages still propagating), then pings Bridgy.
-          npm run webmention -- ${{ steps.changed.outputs.files }}
+          npm run webmention -- $FILES
 
       - name: Verify the posts actually syndicated
         if: steps.changed.outputs.files != ''
+        env:
+          FILES: ${{ steps.changed.outputs.files }}
         run: |
           # Check the outcome, not the steps. Every stage above can no-op
           # quietly, and a green run has twice meant "published to the site,
           # never reached Bluesky". Any changed post that wanted a
           # syndication URL and has none fails the run.
-          node scripts/check-syndication.js ${{ steps.changed.outputs.files }}
+          node scripts/check-syndication.js $FILES
 
       - name: Commit captured syndication URLs
         # Even if a step above failed: one target can fail after another worked.
