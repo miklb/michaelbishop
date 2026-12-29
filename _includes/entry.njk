@@ -41,8 +41,13 @@
             <a class="u-url" href="{{ item.url }}">{{ item.data.watched | watchedName if item.data.watched else item.data.title }}</a>
         </h2>
         {% if item.data.watched %}
-            <div class="entry__body e-content">
-                {{ itemBody | safe }}
+            <div class="entry__watched">
+                {% if item.data.poster %}
+                    <a href="{{ item.url }}" tabindex="-1" aria-hidden="true">{{ item.data.poster | posterHtml("6rem") | safe }}</a>
+                {% endif %}
+                <div class="entry__body e-content">
+                    {{ itemBody | safe }}
+                </div>
             </div>
         {% elif item.data.photos | length and "article" not in item.data.tags %}
             {# A print or album: its cover here, the rest on its own page. #}

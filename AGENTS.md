@@ -106,9 +106,12 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
     something about it and it is a post like any other: in the log and the feed,
     with the Bluesky and fediverse switches (`isCatalogueOnly()`).
   - `micropub/client/lookup.js` looks titles up on **Wikidata**, from the phone.
-    It needs no key and its data is CC0, so it can be kept. TMDB's can't be, for
-    more than six months. There are no posters, as Wikidata has none; each entry
-    keeps its Wikidata number, which leads to TMDB's if that changes.
+    It needs no key and its data is CC0, so it can be kept.
+  - **Covers** are TMDB's, as Wikidata has none: `_config/posters.js` finds them
+    in each build by the entry's Wikidata number, and pages load them from TMDB.
+    Don't write what TMDB says into a post: it may be kept for six months at
+    most. Its logo and notice at the foot of `/watched/` are part of the terms.
+    An entry typed in by hand has no Wikidata number, so no cover.
   - The client sends it as Micropub `watch-of`, an `h-cite`, with `category`
     (`film` or `series`) and `season` added. Watching something again makes a
     second post, with the date in its address.
@@ -165,11 +168,13 @@ Builds, not as Worker runtime secrets. Locally they live in the gitignored `.env
 | --- | --- | --- |
 | `LFM_API_KEY` | `_data/lastfm.js` | LastFM listening data on `/listening.html` |
 | `WEBMENTION_IO_TOKEN` | `_data/webmentions.js` | webmention.io counts/data on posts |
+| `TMDB_TOKEN` | `_config/posters.js` | Covers of films and series (TMDB's API Read Access Token) |
 
-If a Workers Build runs without one, the two behave differently:
+If a Workers Build runs without one, they behave differently:
 
 - `LFM_API_KEY` missing or rejected: the build still succeeds, but the listening
   data silently disappears from the live site.
+- `TMDB_TOKEN` missing or rejected: the build still succeeds, without covers.
 - `WEBMENTION_IO_TOKEN` missing or rejected: the build **fails** (401 from
   webmention.io), so nothing deploys and the live site stays on the last version.
 

@@ -22,6 +22,7 @@
                         <data class="p-bridgy-omit-link" value="{{ "false" if photos | length > 4 else "maybe" }}"></data>
 
                         <div class="meta">
+                            {% if poster %}{{ poster | posterHtml("(min-width: 700px) 16rem, 5rem") | safe }}{% endif %}
                             {# dt-published, u-url and p-author were all absent here: the
                                feed carried them but a post's own page did not, so a
                                consumer parsing a single entry got no date, no permalink

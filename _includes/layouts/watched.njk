@@ -28,8 +28,9 @@
                                     <h2 class="watched__year eyebrow">{{ year }}</h2>
                                 {% endif %}
                                 <article class="watched__item h-entry">
-                                    <time class="watched__date dt-published" datetime="{{ post.date | htmlDateString }}">{{ post.date | readableDate("dd LLL", "America/New_York") }}</time>
+                                    <a class="watched__cover" href="{{ post.url }}" tabindex="-1" aria-hidden="true">{% if post.data.poster %}{{ post.data.poster | posterHtml("7rem") | safe }}{% endif %}</a>
                                     <div>
+                                        <time class="watched__date dt-published" datetime="{{ post.date | htmlDateString }}">{{ post.date | readableDate("dd LLL", "America/New_York") }}</time>
                                         <h3 class="watched__title"><a class="u-url p-name" href="{{ post.url }}">{{ post.data.watched.title }}{% if post.data.watched.season %}, season {{ post.data.watched.season }}{% endif %}</a></h3>
                                         <p class="watched__facts">{{ post.data.watched | watchedFacts }}</p>
                                         {% if not (post | isCatalogueOnly) %}
@@ -40,6 +41,10 @@
                                 </article>
                             {%- endfor -%}
                         </div>
+                        <footer class="watched__credit">
+                            <a href="https://www.themoviedb.org/"><img src="/assets/img/tmdb.svg" alt="TMDB" width="273" height="36" eleventy:ignore></a>
+                            <p>Covers come from TMDB. This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
+                        </footer>
                     {% else %}
                         <p class="gallery__empty">Nothing here yet.</p>
                     {% endif %}

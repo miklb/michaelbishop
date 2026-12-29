@@ -11,8 +11,8 @@
  *     wikidata: Q104880809
  *
  * Only medium and title are always there. The rest comes from Wikidata, which
- * is free to keep: micropub/client/lookup.js. Its number leads to every other
- * database's, should the site ever show posters.
+ * is free to keep: micropub/client/lookup.js. Its number is also how the covers
+ * are found: posters.js.
  */
 
 const escapeHtml = (value) =>

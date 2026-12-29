@@ -1,5 +1,14 @@
-/* What I've watched — a ledger, like the log: the date in the margin, a
+/* What I've watched — a ledger, like the log: the cover in the margin, a
    hairline between entries. */
+
+.poster {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 2 / 3;
+  margin: 0;
+  object-fit: cover;
+}
 
 .watched {
   max-inline-size: var(--measure);
@@ -13,9 +22,8 @@
 
 .watched__item {
   display: grid;
-  grid-template-columns: 4.5rem 1fr;
+  grid-template-columns: clamp(4.5rem, 3.5rem + 5vi, 7rem) 1fr;
   gap: 0 var(--space-s);
-  align-items: baseline;
   padding-block: var(--space-xs);
   border-block-end: 1px solid var(--surface4);
 }
@@ -30,7 +38,17 @@
 }
 
 .watched__date {
+  display: block;
+  margin-block-end: var(--space-3xs);
   text-transform: uppercase;
+}
+
+/* Something without a cover keeps its place. */
+.watched__cover {
+  display: block;
+  align-self: start;
+  aspect-ratio: 2 / 3;
+  background: var(--surface1);
 }
 
 .watched__title {
@@ -56,9 +74,65 @@
   margin: var(--space-3xs) 0 0;
 }
 
-/* On a phone the title comes right after it. */
-.watched-facts {
-  margin-block-end: var(--space-xs);
+/* On a post's page the cover goes under the date, in the side column. On a phone
+   there is none: a small cover sits beside the date, above the title. */
+.meta:has(> .watched-facts) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
+  column-gap: var(--space-s);
+  margin-block-end: var(--space-s);
+}
+
+.meta > .poster {
+  grid-row: 1 / span 2;
+  inline-size: 5rem;
+}
+
+@media (min-width: 700px) {
+  .meta:has(> .watched-facts) {
+    display: block;
+    margin-block-end: 0;
+  }
+
+  .meta > .poster {
+    inline-size: min(100%, 16rem);
+    margin-block-end: var(--space-xs);
+  }
+}
+
+/* In the log. */
+.entry__watched {
+  display: flex;
+  gap: var(--space-s);
+  align-items: start;
+}
+
+.entry__watched > a {
+  flex: 0 0 6rem;
+  margin-block-start: var(--space-3xs);
+}
+
+.watched__credit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-s);
+  align-items: center;
+  margin-block-start: var(--space-l);
+  font-size: var(--font-size--2);
+  color: var(--text2);
+}
+
+.watched__credit img {
+  inline-size: 7rem;
+  block-size: auto;
+  margin: 0;
+}
+
+.watched__credit p {
+  flex: 1 1 18rem;
+  margin: 0;
+  line-height: 1.4;
 }
 
 .watched__words {

@@ -13,6 +13,7 @@ import metagen from 'eleventy-plugin-metagen';
 import pluginFilters from "./_config/filters.js";
 import pluginMentions from "./_config/mentions.js";
 import pluginPhotos from "./_config/photos.js";
+import pluginPosters from "./_config/posters.js";
 import pluginUnfurl, { processUnfurlForRSS } from "./_config/unfurl.js";
 import pluginWatched, { isCatalogueOnly } from "./_config/watched.js";
 
@@ -199,6 +200,7 @@ export default async function(eleventyConfig) {
 	eleventyConfig.addPlugin(pluginPhotos);
 	eleventyConfig.addPlugin(pluginMentions);
 	eleventyConfig.addPlugin(pluginWatched);
+	eleventyConfig.addPlugin(pluginPosters);
 
     // Stamp the deployed commit so CI can tell when a new build is actually
     // serving. A changed post's URL returns 200 from the *previous* build

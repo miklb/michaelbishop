@@ -5,6 +5,7 @@ import matter from 'gray-matter';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import sharp from 'sharp';
 import { addPhotos, MEDIA_URL, photosHtml } from '../_config/photos.js';
+import { findPoster, posterHtml } from '../_config/posters.js';
 import { isCatalogueOnly, watchedCite, watchedFacts, watchedName } from '../_config/watched.js';
 import { stripMetadata } from './media.js';
 import worker, { localTime } from './worker.js';
@@ -528,6 +529,26 @@ test('it is a post once something is said about it, and only then', async () => 
   assert.match(files.get('content/watched/ronin-1995.md'), /u-bridgy-fed[^]*u-bridgy"/);
   await postForm([['content', ''], ['photo', (await upload(await photo())).headers.get('location')], ['mp-photo-alt', 'x'], ['mp-slug', 'n']]);
   assert.equal(listed('content/notes/n.md'), false);
+});
+
+test('a cover is the season’s if it has one, else the series’, and never stops a build', async () => {
+  const tmdb = {
+    '/find/Q1?external_source=wikidata_id': { movie_results: [], tv_results: [{ id: 7, poster_path: '/series.jpg' }] },
+    '/tv/7/season/4': { poster_path: '/four.jpg' },
+    '/tv/7/season/5': { poster_path: null },
+    '/find/Q2?external_source=wikidata_id': { movie_results: [{ id: 8, poster_path: null }], tv_results: [] },
+  };
+  const ask = async (path) => tmdb[path] ?? Promise.reject(new Error('404'));
+  const series = { medium: 'series', wikidata: 'Q1' };
+  assert.equal(await findPoster({ ...series, season: 4 }, ask), '/four.jpg');
+  assert.equal(await findPoster({ ...series, season: 5 }, ask), '/series.jpg');
+  assert.equal(await findPoster({ ...series, season: 6 }, ask), '/series.jpg');
+  assert.equal(await findPoster(series, ask), '/series.jpg');
+  assert.equal(await findPoster({ medium: 'film', wikidata: 'Q1' }, ask), null);
+  assert.equal(await findPoster({ medium: 'film', wikidata: 'Q2' }, ask), null);
+  assert.equal(await findPoster({ medium: 'film', wikidata: 'Q3' }, ask), null);
+  assert.equal(await findPoster({ medium: 'film' }, () => assert.fail('nothing to ask')), null);
+  assert.match(posterHtml('/a.jpg', '7rem'), /src="https:\/\/image\.tmdb\.org\/t\/p\/w342\/a\.jpg"/);
 });
 
 test('names and facts read well with whatever is known', () => {
