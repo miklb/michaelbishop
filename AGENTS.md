@@ -100,6 +100,8 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   Microformats2 (`h-entry`) + Bridgy Fed / Bridgy Bluesky. Reply context and
   Bridgy content-separation live in `_includes/layouts/article.njk`
   (see `PORTING-GUIDE.md`).
+  Everything inside `e-content` reaches the fediverse as written: Mastodon drops
+  `style`, so nothing hidden belongs in there.
 - **Embeds**: a bare URL alone in its own paragraph is replaced at build time
   by `_config/unfurl.js`. A **bsky.app post link becomes a real post embed**
   (author, text, images, timestamp) fetched through the public AT Protocol
@@ -111,6 +113,8 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   webmentions to Bridgy and writes captured syndication URLs back to frontmatter.
   CI passes **changed files as args** to scope it to new posts; run with no args
   for a recent-posts scan (handy for backfill).
+  Bridgy Fed goes last, once the page has answered for a minute without a miss:
+  it never reports a failed fetch, and takes a 404 to mean the post was deleted.
 - Captured syndication URLs are committed back with `[skip ci]` to avoid a
   rebuild loop.
 

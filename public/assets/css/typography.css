@@ -100,6 +100,10 @@ article {
 .e-content {
   max-inline-size: var(--measure);
 }
+/* On a post's page the wrapper sets the width: photos need more than --measure. */
+.content-wrap .e-content {
+  max-inline-size: none;
+}
 
 sup {
   font-size: var(--font-size--2);

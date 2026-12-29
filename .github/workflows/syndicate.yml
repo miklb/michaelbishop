@@ -103,7 +103,8 @@ jobs:
           node scripts/check-syndication.js ${{ steps.changed.outputs.files }}
 
       - name: Commit captured syndication URLs
-        if: steps.changed.outputs.files != ''
+        # Even if a step above failed: one target can fail after another worked.
+        if: ${{ !cancelled() && steps.changed.outputs.files != '' }}
         run: |
           if [ -n "$(git status --porcelain content/)" ]; then
             git config user.name "github-actions[bot]"

@@ -32,28 +32,25 @@
                             <a class="p-author h-card" href="{{ site.url }}" hidden="hidden">{{ site.author.name }}</a>
                         </div>
 
-                        <div class="content-wrap e-content">
+                        <div class="content-wrap">
+                        <div class="e-content">
 
                             {% if in_reply_to %}
                                 <div class="reply-context">
                                     <p>In reply to:</p>
                                     {% unfurl in_reply_to %}
                                 </div>
-                                <div class="e-bridgy-bluesky-content e-bridgy-mastodon-content" style="display:none">{{ content | stripBridgyLinks | stripPhotos | safe }}</div>
                             {% endif %}
 
                             {% if lede %}
                                 <p class="h3 lede p-summary e-bridgy-mastodon-content">{{ lede }}</p>
                             {% endif %}
                             {# Unfurl cards and Bluesky post embeds for every post type
-                               that can contain a bare link. The hidden div has to come
-                               with it: Bridgy reads e-content, so without the override
-                               the syndicated copy would carry the rendered card markup
-                               (author name, quoted text) inline instead of the bare URL
-                               that Bluesky turns into its own embed. #}
-                            {% if "note" in tags or "article" in tags or "print" in tags or "photo" in tags %}
+                               that can contain a bare link. The hidden copy at the end
+                               of the entry has to come with them. #}
+                            {% set hasEmbeds = "note" in tags or "article" in tags or "print" in tags or "photo" in tags %}
+                            {% if hasEmbeds %}
                                 {{ content | unfurlUrls | safe }}
-                                <div class="e-bridgy-bluesky-content" style="display:none">{{ content | stripBridgyLinks | stripPhotos | safe }}</div>
                             {% else %}
                                 {{ content | safe }}
                             {% endif %}
@@ -75,8 +72,10 @@
                                     {%- endif -%}
                                 {%- endfor -%}
                             {%- endif -%}
+                        </div>
 
-                            {# Display syndication links #}
+                            {# Display syndication links. Outside e-content, or
+                               Bridgy Fed would make them part of the post. #}
                             {%- if syndication -%}
                                 <div class="syndication-links">
                                     <p>Also posted on:</p>
@@ -100,6 +99,16 @@
                                 </div>
                             {%- endif -%}
                         </div>
+                        {# The text Bridgy posts to Bluesky (and Mastodon, for replies)
+                           in place of e-content, which carries the reply context and
+                           rendered cards: Bluesky makes its own embed from a bare URL.
+                           It must stay inside the h-entry but outside e-content.
+                           Bridgy Fed sends e-content to the fediverse as it is, and
+                           Mastodon drops the style that hides this, so inside it
+                           every post would show its text twice. #}
+                        {%- if in_reply_to or hasEmbeds %}
+                        <div class="e-bridgy-bluesky-content{% if in_reply_to %} e-bridgy-mastodon-content{% endif %}" style="display:none">{{ content | stripBridgyLinks | stripPhotos | safe }}</div>
+                        {%- endif %}
                         {%- if in_reply_to -%}
                             <a href="{{ in_reply_to }}" class="u-in-reply-to" rel="in-reply-to" hidden="hidden"></a>
                         {%- endif -%}

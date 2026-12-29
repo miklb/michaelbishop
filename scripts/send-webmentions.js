@@ -164,6 +164,40 @@ async function waitForUrl(url, timeoutMs = 5 * 60 * 1000, intervalMs = 10 * 1000
   return false
 }
 
+/**
+ * Wait until a new page answers every time, everywhere we ask.
+ *
+ * For a minute or two after a deploy, some of Cloudflare's servers have the
+ * page and some still say 404. Bridgy reports that, and sendWebmention()
+ * retries. Bridgy Fed doesn't: it accepts the webmention, fetches the page
+ * later, and takes a 404 to mean the post was deleted, so it never federates
+ * and nothing says so. Each check uses new connections, to reach more servers.
+ */
+async function waitUntilSettled(url, { quietMs = 60 * 1000, timeoutMs = 10 * 60 * 1000 } = {}) {
+  const answers = async () => {
+    try {
+      const res = await fetch(url, { headers: { connection: 'close' } })
+      await res.arrayBuffer()
+      return res.ok
+    } catch {
+      return false
+    }
+  }
+  const deadline = Date.now() + timeoutMs
+  let quietSince = Date.now()
+  while (Date.now() < deadline) {
+    const results = await Promise.all(Array.from({ length: 5 }, answers))
+    if (results.includes(false)) {
+      console.log('  … the page is not on every server yet')
+      quietSince = Date.now()
+    } else if (Date.now() - quietSince >= quietMs) {
+      return true
+    }
+    await new Promise(resolve => setTimeout(resolve, 5000))
+  }
+  return false
+}
+
 async function findRecentPosts(dir, limit = 5) {
   const posts = []
   const entries = await readdir(dir, { withFileTypes: true, recursive: true })
@@ -287,12 +321,21 @@ async function main() {
     
     const syndicationUrls = []
     
-    for (const target of targets) {
+    // Bridgy Fed last: by then Bridgy has read the page from outside.
+    const isFed = target => target.includes('fed.brid.gy')
+    const ordered = [...targets].sort((a, b) => isFed(a) - isFed(b))
+
+    for (const target of ordered) {
       let syndicationUrl = null
       
       if (target.includes('brid.gy/publish/bluesky')) {
         syndicationUrl = await sendWebmention(postUrl, 'https://brid.gy/publish/bluesky', BRIDGY_PUBLISH_ENDPOINT)
-      } else if (target.includes('fed.brid.gy')) {
+      } else if (isFed(target)) {
+        if (!(await waitUntilSettled(postUrl))) {
+          console.log(`::error::${postUrl} never answered reliably, so Bridgy Fed was not told about it. Once it does, run: curl -d source=${postUrl} -d target=https://fed.brid.gy/ ${BRIDGY_FED_ENDPOINT}`)
+          process.exitCode = 1
+          continue
+        }
         syndicationUrl = await sendWebmention(postUrl, 'https://fed.brid.gy/', BRIDGY_FED_ENDPOINT)
       }
       
