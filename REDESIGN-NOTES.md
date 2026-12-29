@@ -27,8 +27,14 @@ back on is:
 3. Point the home-page bio's "gyotaku" link back at `/prints/` — it currently
    goes to the Lasting Impressions article, since `/prints/` would 404.
 
-Still in place and needing nothing: `scripts/new-print.js` (`npm run print`),
-`content/prints/prints.json`, `content/photos/photos.json`,
+4. Move them to the `photos:` list that notes use (`_config/photos.js`), whose
+   files are in R2, not this repo. `gallery.njk` and `entry.njk` still read the
+   old single `photo:` path: add `photoHtml` as a filter and give it
+   `photos[0]`. `scripts/new-print.js` still writes `photo:` and commits the
+   image: have it store the image with `storePhoto()` and ask for alt text (it
+   uses the title).
+
+Still in place and needing nothing: `content/prints/prints.json`, `content/photos/photos.json`,
 `_includes/layouts/gallery.njk`, `public/assets/css/gallery.css`, and
 prints/photos in `SYNDICATABLE` plus the syndicate workflow pathspec.
 

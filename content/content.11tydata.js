@@ -1,4 +1,5 @@
 import { fullUrl } from "../_config/photos.js";
+import siteMeta from "../_data/meta.json" with { type: "json" };
 
 // Alias hyphenated frontmatter keys to underscore versions for Nunjucks compatibility
 // Micropub creates `in-reply-to` and `mp-syndicate-to` which can't be used
@@ -69,9 +70,10 @@ export default {
                 meta.img_alt = data.title || meta.title || "";
             }
 
-            // Anything else with photos is previewed by its first one.
+            // Anything else with photos is previewed by its first one, unless
+            // the post names an image itself.
             const [photo] = data.photos || [];
-            if (photo && !isArticle && !meta.img) {
+            if (photo && !isArticle && (!meta.img || meta.img === siteMeta.img)) {
                 meta.img = fullUrl(photo.id);
                 meta.img_alt = escapeHtml(photo.alt);
             }

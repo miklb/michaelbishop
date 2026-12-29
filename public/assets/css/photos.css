@@ -13,10 +13,16 @@
   flex: var(--ratio) 1 calc(var(--ratio) * 12rem);
   min-inline-size: 0;
   /* A last photo left on a row by itself doesn't fill it. */
-  max-inline-size: calc(var(--ratio) * 24rem);
+  max-inline-size: calc(var(--ratio) * 30rem);
   margin: 0;
 }
 
 .photos img:only-child {
   max-inline-size: min(100%, calc(var(--ratio) * 85svh));
+}
+
+/* On its own page a post's text shares the width with the date. With photos the
+   date goes above, as it does on a phone, and they get all of it. */
+.single-post:has(.photos) {
+  display: block;
 }

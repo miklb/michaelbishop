@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 import matter from 'gray-matter';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import sharp from 'sharp';
-import { MEDIA_URL, photosHtml } from '../_config/photos.js';
+import { addPhotos, MEDIA_URL, photosHtml } from '../_config/photos.js';
 import { stripMetadata } from './media.js';
 import worker, { localTime } from './worker.js';
 
@@ -398,6 +398,15 @@ test('a post records its photos, with alt text sent either way', async () => {
   assert.match(html, /alt="A &quot;sheepshead&quot;: ink on paper"/);
   // Every size a page asks for is one that was stored.
   for (const [address] of html.matchAll(/https:[^\s"]+/g)) assert.ok(stored.has(address.slice(MEDIA_URL.length)), address);
+});
+
+test('photos go between the text and the Bridgy links', () => {
+  const photos = [{ id: 'a', width: 4, height: 3, alt: 'A' }];
+  const order = (content) => addPhotos(content, photos).match(/Text|class="photos"|u-bridgy-fed|u-bridgy"/g);
+  const links = '<a class="u-bridgy-fed" href="https://fed.brid.gy/" hidden="from-humans"></a>\n<a class="u-bridgy" href="https://brid.gy/publish/bluesky"></a>\n';
+  assert.deepEqual(order(`Text\n\n${links}`), ['Text', 'class="photos"', 'u-bridgy-fed', 'u-bridgy"']);
+  assert.deepEqual(order(links), ['class="photos"', 'u-bridgy-fed', 'u-bridgy"']);
+  assert.deepEqual(order('Text'), ['Text', 'class="photos"']);
 });
 
 test('a photo without alt text is refused, and stops the build', async () => {

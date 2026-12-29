@@ -39,15 +39,26 @@ export function photoHtml({ id, width, height, alt }, sizes) {
 
 /** All of a post's photos. */
 export function photosHtml(photos) {
-    const sizes = photos.length === 1 ? '(min-width: 55rem) 52rem, 92vw' : '(min-width: 55rem) 26rem, 46vw';
-    return `<div class="photos">${photos.map((photo) => photoHtml(photo, sizes)).join('')}</div>`;
+    const sizes = ({ width, height }) => {
+        if (photos.length === 1) return '(min-width: 55rem) 52rem, 92vw';
+        // On a phone, wide photos usually get a row to themselves.
+        return `(min-width: 55rem) 26rem, ${width >= height ? 92 : 46}vw`;
+    };
+    return `<div class="photos">${photos.map((photo) => photoHtml(photo, sizes(photo))).join('')}</div>`;
+}
+
+/** A post's markdown with its photos after the text, before any Bridgy links. */
+export function addPhotos(content, photos) {
+    const [links] = content.match(/(\s*<a class="u-bridgy[^>]*><\/a>)*\s*$/);
+    const text = content.slice(0, content.length - links.length);
+    return `${text}\n\n${photosHtml(photos)}\n\n${links.trim()}\n`;
 }
 
 export default function (eleventyConfig) {
     // Added to the post's own content, so its page, the home page, the archive
     // and the feed all show them.
     eleventyConfig.addPreprocessor('photos', 'md', (data, content) =>
-        data.photos?.length ? `${content.trimEnd()}\n\n${photosHtml(data.photos)}\n` : content,
+        data.photos?.length ? addPhotos(content, data.photos) : content,
     );
 
     // For the hidden copy Bridgy takes its text from: it already has the photos
