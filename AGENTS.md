@@ -102,9 +102,14 @@ Builds, not as Worker runtime secrets. Locally they live in the gitignored `.env
 | `LFM_API_KEY` | `_data/lastfm.js` | LastFM listening data on `/listening.html` |
 | `WEBMENTION_IO_TOKEN` | `_data/webmentions.js` | webmention.io counts/data on posts |
 
-If a Workers Build runs **without** these, the build still succeeds but that data
-comes back empty/unauthorized and silently disappears from the live site —
-re-trigger a build after the secrets are set.
+If a Workers Build runs without one, the two behave differently:
+
+- `LFM_API_KEY` missing or rejected: the build still succeeds, but the listening
+  data silently disappears from the live site.
+- `WEBMENTION_IO_TOKEN` missing or rejected: the build **fails** (401 from
+  webmention.io), so nothing deploys and the live site stays on the last version.
+
+Re-trigger a build after the secrets are set.
 
 This site is **Workers, not Pages**. For local checks:
 
