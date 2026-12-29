@@ -19,16 +19,15 @@
                     {% if items | length %}
                         <div class="watched h-feed">
                             <span class="visually-hidden p-name">{{ title }}</span>
-                            {# Tampa's date, not UTC's: most of this is watched in the evening. #}
                             {% set year = "" %}
                             {%- for post in items -%}
-                                {% set postYear = post.date | readableDate("yyyy", "America/New_York") %}
+                                {% set postYear = post.date | readableDate("yyyy") %}
                                 {% if postYear != year %}
                                     {% set year = postYear %}
                                     <h2 class="watched__year eyebrow">{{ year }}</h2>
                                 {% endif %}
                                 <article class="watched__item h-entry">
-                                    <time class="watched__date dt-published" datetime="{{ post.date | htmlDateString }}">{{ post.date | readableDate("dd LLL", "America/New_York") }}</time>
+                                    <time class="watched__date dt-published" datetime="{{ post.date | htmlDateString }}">{{ post.date | readableDate("dd LLL") }}</time>
                                     <div>
                                         <h3 class="watched__title"><a class="u-url p-name" href="{{ post.url }}">{{ post.data.watched.title }}{% if post.data.watched.season %}, season {{ post.data.watched.season }}{% endif %}</a></h3>
                                         <p class="watched__facts">{{ post.data.watched | watchedFacts }}</p>

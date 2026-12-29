@@ -27,7 +27,7 @@
                                consumer parsing a single entry got no date, no permalink
                                and no author. #}
                             <time class="dt-published postlist-date" datetime="{{ page.date | htmlDateString }}">
-                                {{ page.date | readableDate("LLLL dd yyyy", "America/New_York" if watched else "utc") }}
+                                {{ page.date | readableDate("LLLL dd yyyy") }}
                             </time>
                             {% if watched %}<p class="watched-facts">{{ watched | watchedFacts }}</p>{% endif %}
                             <a class="u-url" href="{{ page.url }}" hidden="hidden">{{ site.url }}{{ page.url }}</a>

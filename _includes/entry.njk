@@ -20,7 +20,7 @@
 #}
 <article class="entry h-entry">
     <p class="entry__kicker eyebrow">
-        <time class="dt-published" datetime="{{ item.date | htmlDateString }}">{{ item.date | readableDate("dd LLL yyyy", "America/New_York" if item.data.watched else "utc") }}</time>
+        <time class="dt-published" datetime="{{ item.date | htmlDateString }}">{{ item.date | readableDate("dd LLL yyyy") }}</time>
         <span class="entry__type">
             {%- if "print" in item.data.tags -%}Print
             {%- elif "photo" in item.data.tags -%}Photo

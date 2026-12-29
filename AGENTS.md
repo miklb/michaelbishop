@@ -112,13 +112,16 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   - The client sends it as Micropub `watch-of`, an `h-cite`, with `category`
     (`film` or `series`) and `season` added. Watching something again makes a
     second post, with the date in its address.
-  - Its dates are shown in Tampa's time zone. Other posts' are in UTC.
 - **Dates must be explicit in frontmatter.** Workers Builds uses a shallow
   clone, so 11ty's `"git Created"` / `"git Last Modified"` silently resolve to
   build time in production (every post dated "today"). The `"git Created"`
   defaults in `content/*/*.json` are a local-only fallback — every committed
   post carries a real `date:`, the note scaffolder and snippets stamp one, and
   never rely on git dates for anything user-visible.
+- **Dates are shown in Tampa's time zone**, by the `readableDate` filter, as most
+  posts are made in the evening, when UTC is already on the next day. A `date:`
+  with no time is shown as written. `dt-published` stays a full UTC timestamp:
+  Bridgy uses it.
 - **Post types**: `content/notes/`, `content/replies/`, `content/articles/`,
   `content/photos/`, `content/prints/`, `content/watched/`.
   Microformats2 (`h-entry`) + Bridgy Fed / Bridgy Bluesky. Reply context and
