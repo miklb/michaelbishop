@@ -184,10 +184,11 @@ form.addEventListener('submit', async (event) => {
   // trying again after a dropped connection can't publish it twice.
   if (!draft.published) saveDraft({ published: new Date().toISOString() });
 
-  busy('Posting…');
-  show('');
+  busy();
+  show('Posting…');
   try {
     await sendPhotos();
+    show('Posting…');
     const url = await locationOf(await micropub(ENDPOINT, { method: 'POST', body: postBody() }));
     show('');
     localStorage.setItem('publishing', JSON.stringify({ url, since: Date.now() }));
@@ -305,9 +306,8 @@ function showError(error) {
   message.classList.add('error');
 }
 
-function busy(text) {
+function busy() {
   form.inert = true; // no typing into a draft that is about to be cleared
-  if (text) button.textContent = text;
 }
 
 function showSession() {
@@ -333,8 +333,13 @@ if (photos().length > 0) {
   await restorePhotos();
 }
 try {
-  if (location.search.includes('state=')) busy('Signing in…');
+  const signingIn = location.search.includes('state=');
+  if (signingIn) {
+    busy();
+    show('Signing in…');
+  }
   await finishSignIn();
+  if (signingIn) show('');
 } catch (error) {
   showError(error);
 }
