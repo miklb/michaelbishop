@@ -1,6 +1,10 @@
 /**
  * Client-side webmention fetcher
  * Supplements build-time webmentions with fresh data from webmention.io
+ *
+ * Everything in a mention is written by whoever sent it, and webmention.io
+ * passes names, photo URLs and plain text through unescaped. Set them as text
+ * or DOM properties; never build an HTML string out of them.
  */
 
 class WebmentionFetcher {
@@ -150,75 +154,123 @@ class WebmentionFetcher {
 
         // Add new faces
         mentions.forEach(mention => {
-            const id = mention['wm-id'];
-            const photo = mention.author?.photo || '/assets/img/webmention.svg';
-            const name = mention.author?.name || 'Anonymous';
-            const url = mention.url || '';
-            
-            const html = url
-                ? `<a class="h-card u-url link-u-exempt" href="${url}" target="_blank" rel="noopener noreferrer" data-wm-id="${id}">
-                     <img src="${photo}" alt="${name}" width="48" height="48" loading="lazy">
-                   </a>`
-                : `<img src="${photo}" alt="${name}" width="48" height="48" loading="lazy" data-wm-id="${id}">`;
-            
-            facepile.insertAdjacentHTML('beforeend', html);
+            const url = this.safeUrl(mention.url);
+            const img = this.createAvatar(mention.author?.photo, mention.author?.name || 'Anonymous');
+            let face = img;
+
+            if (url) {
+                face = this.createLink(url, 'h-card u-url link-u-exempt');
+                face.append(img);
+            }
+
+            face.dataset.wmId = mention['wm-id'];
+            facepile.append(face);
         });
     }
 
     renderReplies(mentions) {
-        // Check if we need a heading
-        const property = mentions[0]?.[' wm-property'];
-        let heading = null;
-        
-        if (property === 'in-reply-to') {
-            heading = 'Replies';
-        } else if (property === 'mention-of') {
-            heading = 'Mentions';
-        }
-        
-        // Add heading if needed and doesn't exist
-        if (heading) {
-            const existingHeading = Array.from(this.container.querySelectorAll('h3')).find(h => h.textContent.includes(heading));
-            if (!existingHeading) {
-                const h3 = document.createElement('h3');
-                h3.textContent = heading;
-                this.container.appendChild(h3);
-            }
-        }
-        
-        mentions.forEach(mention => {
-            const id = mention['wm-id'];
-            const author = mention.author || {};
-            const hasAuthor = author.name && author.name !== '';
-            const photo = author.photo || '/assets/img/webmention.svg';
-            const name = author.name || this.getSourceLabel(mention);
-            const url = mention.url || '';
-            const contentHtml = mention.content?.html || mention.content?.text || '';
-            const published = mention.published 
-                ? new Date(mention.published).toLocaleDateString('en-US', { 
-                    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' 
-                  })
-                : '';
+        const heading = mentions[0]['wm-property'] === 'in-reply-to' ? 'Replies' : 'Mentions';
+        let last = Array.from(this.container.querySelectorAll('h3')).find(h => h.textContent.trim() === heading);
 
-            const avatarHtml = `<img src="${photo}" alt="${name}" width="48" height="48" loading="lazy" ${!hasAuthor ? 'eleventy:ignore' : ''}>`;
-            
-            const html = `
-                <article class="webmention webmention--fresh" id="webmention-${id}">
-                    <div class="webmention__meta">
-                        ${avatarHtml}
-                        <span>
-                            <a class="h-card u-url" href="${url}" target="_blank" rel="noopener noreferrer">
-                                <strong class="p-name">${this.escapeHtml(name)}</strong>
-                            </a>
-                        </span>
-                        ${published ? `<time class="postlist-date" datetime="${mention.published}">${published}</time>` : ''}
-                    </div>
-                    <div class="webmention__content">${contentHtml}</div>
-                </article>
-            `;
-            
-            this.container.insertAdjacentHTML('beforeend', html);
+        if (!last) {
+            last = document.createElement('h3');
+            last.textContent = heading;
+            this.container.append(last);
+        }
+
+        // Add after the mentions already under this heading, not under the next one
+        while (last.nextElementSibling?.matches('article.webmention')) {
+            last = last.nextElementSibling;
+        }
+
+        mentions.forEach(mention => {
+            const article = this.createReply(mention);
+            last.after(article);
+            last = article;
         });
+    }
+
+    createReply(mention) {
+        const { icon, label } = this.getSourceLabel(mention);
+        const authorName = mention.author?.name;
+
+        const article = document.createElement('article');
+        article.className = 'webmention webmention--fresh';
+        article.id = `webmention-${mention['wm-id']}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'webmention__meta';
+        meta.append(this.createAvatar(mention.author?.photo, authorName || label));
+
+        const name = document.createElement('strong');
+        name.className = 'p-name';
+        if (!authorName && icon) {
+            const i = document.createElement('i');
+            i.className = `fa-brands ${icon}`;
+            name.append(i, ' ');
+        }
+        name.append(authorName || label);
+
+        const link = this.createLink(this.safeUrl(mention.url), 'h-card u-url');
+        link.append(name);
+        const span = document.createElement('span');
+        span.append(link);
+        meta.append(span);
+
+        if (mention.published) {
+            const time = document.createElement('time');
+            time.className = 'postlist-date';
+            time.dateTime = mention.published;
+            time.textContent = new Date(mention.published).toLocaleDateString('en-US', {
+                weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+            });
+            meta.append(time);
+        }
+
+        const content = document.createElement('div');
+        content.className = 'webmention__content';
+        this.setContent(content, mention.content);
+
+        article.append(meta, content);
+        return article;
+    }
+
+    createAvatar(photo, alt) {
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.width = 48;
+        img.height = 48;
+        img.alt = alt;
+        img.src = this.safeUrl(photo) || '/assets/img/webmention.svg';
+        return img;
+    }
+
+    createLink(url, className) {
+        const link = document.createElement('a');
+        link.className = className;
+        if (url) link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        return link;
+    }
+
+    setContent(element, content) {
+        // setHTML() is the browser's own sanitizer. Without it, show plain text;
+        // the formatted version arrives with the next build.
+        if (content?.html && element.setHTML) {
+            element.setHTML(content.html);
+        } else {
+            element.textContent = content?.text || '';
+        }
+    }
+
+    safeUrl(value) {
+        try {
+            const url = new URL(value);
+            return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+        } catch {
+            return '';
+        }
     }
 
     getSourceLabel(mention) {
@@ -226,21 +278,11 @@ class WebmentionFetcher {
         const source = mention['wm-source'] || '';
         
         if (url.includes('bsky.app') || source.includes('bsky.brid.gy')) {
-            return '<i class="fa-brands fa-bluesky"></i> via Bluesky';
+            return { icon: 'fa-bluesky', label: 'via Bluesky' };
         } else if (url.includes('mastodon') || source.includes('fed.brid.gy')) {
-            return '<i class="fa-brands fa-mastodon"></i> via Mastodon';
+            return { icon: 'fa-mastodon', label: 'via Mastodon' };
         }
-        return 'Anonymous';
-    }
-
-    escapeHtml(text) {
-        // Only escape if it doesn't contain HTML tags already
-        if (/<[a-z][\s\S]*>/i.test(text)) {
-            return text;
-        }
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        return { icon: null, label: 'Anonymous' };
     }
 }
 
