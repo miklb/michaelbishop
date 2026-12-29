@@ -120,6 +120,9 @@ test('the client agrees with the Worker and with its own metadata', () => {
   assert.equal(metadata.client_id, `${HOME}client.json`);
   assert.deepEqual(metadata.redirect_uris, [HOME]);
 
+  const longEdge = (path) => read(path).match(/const LONG_EDGE = (\d+);/)[1];
+  assert.equal(longEdge('client/photos.js'), longEdge('media.js'));
+
   const targets = [...read('worker.js').matchAll(/^const (?:FEDIVERSE|BLUESKY) = '(.+)';$/gm)].map((match) => match[1]);
   assert.equal(targets.length, 2);
   for (const target of targets) assert.ok(read('client/index.html').includes(`value="${target}"`), target);

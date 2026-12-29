@@ -1,3 +1,5 @@
+import { fullUrl } from "../_config/photos.js";
+
 // Alias hyphenated frontmatter keys to underscore versions for Nunjucks compatibility
 // Micropub creates `in-reply-to` and `mp-syndicate-to` which can't be used
 // as Nunjucks variable names (hyphens are parsed as subtraction)
@@ -67,6 +69,13 @@ export default {
                 meta.img_alt = data.title || meta.title || "";
             }
 
+            // Anything else with photos is previewed by its first one.
+            const [photo] = data.photos || [];
+            if (photo && !isArticle && !meta.img) {
+                meta.img = fullUrl(photo.id);
+                meta.img_alt = escapeHtml(photo.alt);
+            }
+
             // Notes and replies have no title, so their <title>, og:title and
             // descriptions fell through to the site-wide defaults: every note
             // unfurled as "Bytes of Michael Bishop" with the old avatar. Use
@@ -75,7 +84,7 @@ export default {
             // a QuickPost note can't commit a PNG with itself.
             const isNote = /\/(notes|replies)\//.test(data.page.inputPath || "");
             if (isNote) {
-                const text = plainText(data.page.rawInput);
+                const text = plainText(data.page.rawInput) || photo?.alt;
                 if (data.title || text) {
                     meta.title = escapeHtml(data.title || clip(text, 70));
                 }

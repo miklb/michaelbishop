@@ -41,12 +41,25 @@
       <textarea name="content" required placeholder="What’s on your mind?"></textarea>
     </label>
 
+    <ul id="photos"></ul>
+    <label id="add-photos"><input class="hidden" type="file" accept="image/*" multiple><span>Add photos</span></label>
+
     <div class="targets" role="group" aria-labelledby="also-on">
       <span id="also-on">Also on</span>
       <label><input type="checkbox" name="fediverse" value="https://fed.brid.gy/" checked>Fediverse</label>
       <label><input type="checkbox" name="bluesky" value="https://brid.gy/publish/bluesky" checked>Bluesky</label>
     </div>
   </form>
+
+  <template id="photo">
+    <li>
+      <img alt="">
+      <label><span>Alt text</span>
+        <textarea class="alt" required placeholder="What does it show?"></textarea>
+      </label>
+      <button type="button" class="remove" aria-label="Remove this photo">×</button>
+    </li>
+  </template>
 
   <footer>
     <a href="https://michaelbishop.me/">michaelbishop.me</a>
