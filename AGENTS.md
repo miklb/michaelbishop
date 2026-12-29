@@ -59,9 +59,9 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   `scripts/new-note.js` and the Bridgy link conventions; build with
   `app/build.sh` (CLT only, no Xcode). See `app/README.md`.
 - **Micropub** (`micropub/`): a separate Worker, `michaelbishop-micropub`, that
-  commits notes, replies and articles to `main` from any Micropub client. Text
-  only, create only: photos, edits and deletes are refused. It writes the same
-  files as QuickPost and `scripts/new-article.js`, so keep all of them in sync.
+  commits notes, replies and articles to `main` from any Micropub client.
+  Create only: edits and deletes are refused. It writes the same files as
+  QuickPost and `scripts/new-article.js`, so keep all of them in sync.
   Tests: `npm run test:micropub`. Workers Builds does not deploy it; use
   `npm run deploy:micropub`.
   - Sign-in is **IndieKey** (indieauth.com is deprecated). The Worker verifies
@@ -79,6 +79,17 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
     client polls `q=live&url=…`, our own addition to Micropub, to know when.
   - It doesn't use `@benjifs/micropub`, which can't verify those tokens, logs
     request bodies, and sends no `User-Agent`, which GitHub rejects from Workers.
+- **Photos** have one shape for every post type, galleries included: a
+  `photos:` list of `id`, `width`, `height` and `alt`, described in
+  `_config/photos.js`, which also renders them. The files are in the R2 bucket
+  `michaelbishop-media`, public at `media.michaelbishop.me`, never in this repo.
+  - `storePhoto()` in `micropub/media.js` makes every size once, at upload, and
+    the build only writes addresses. Anything that adds photos (an Apple Photos
+    importer, say) should go through it, or through the Worker's `/media`.
+  - **Alt text is required**: the client, the Worker and the build all refuse a
+    photo without it. It reaches Bluesky and the fediverse through the `alt` of
+    each `u-photo`. Bridgy posts the first four photos to Bluesky.
+  - `storePhoto()` strips location and camera data itself, whatever sent it.
 - **Dates must be explicit in frontmatter.** Workers Builds uses a shallow
   clone, so 11ty's `"git Created"` / `"git Last Modified"` silently resolve to
   build time in production (every post dated "today"). The `"git Created"`
@@ -144,8 +155,8 @@ npm run dev:cf                                  # 11ty watch + wrangler dev
 
 - **`/admin` posting UI on a Worker** — scaffolding exists (`src/worker.js`,
   `src/handlers/*`, `content/pages/admin/`) but is **not** wired into the
-  static deploy. Desktop quick posting is solved by QuickPost, so what's left
-  of this phase is **phone posting + photo upload** (R2). Full plan:
+  static deploy. QuickPost covers the desktop and `micropub/` the phone, photos
+  included, so little is left of this phase. Full plan:
   `CLOUDFLARE-WORKERS-PORT.md` (Phases 2–5: Worker entry, R2 uploads, CF Access,
   cron webmentions). `functions/api/` is dead code copy-pasted from
   `poynor-agenda-review` (a Pages Functions pattern this Workers site won't
@@ -159,7 +170,8 @@ npm run dev:cf                                  # 11ty watch + wrangler dev
   `from_as1`). When #1195 lands, thumbnails start working with no changes here.
 - **Content backfill** — importing/normalizing older posts.
 - **Photo galleries from Apple Photos** — publishing image sets from the user's
-  Apple Photos library. Will land on a future branch; likely wants R2 for
-  originals + `eleventy-img` responsive variants. Keep an eye on EXIF/GPS
-  stripping when this lands.
+  Apple Photos library. An album is one post in `content/photos/` with many
+  `photos:`; the storage, sizes, layout and metadata stripping already exist
+  (see Photos above). Left to do: the rooms, listed in `REDESIGN-NOTES.md`, and
+  an importer.
 

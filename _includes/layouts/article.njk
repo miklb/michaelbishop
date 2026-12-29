@@ -39,7 +39,7 @@
                                     <p>In reply to:</p>
                                     {% unfurl in_reply_to %}
                                 </div>
-                                <div class="e-bridgy-bluesky-content e-bridgy-mastodon-content" style="display:none">{{ content | stripBridgyLinks | safe }}</div>
+                                <div class="e-bridgy-bluesky-content e-bridgy-mastodon-content" style="display:none">{{ content | stripBridgyLinks | stripPhotos | safe }}</div>
                             {% endif %}
 
                             {% if lede %}
@@ -53,7 +53,7 @@
                                that Bluesky turns into its own embed. #}
                             {% if "note" in tags or "article" in tags or "print" in tags or "photo" in tags %}
                                 {{ content | unfurlUrls | safe }}
-                                <div class="e-bridgy-bluesky-content" style="display:none">{{ content | stripBridgyLinks | safe }}</div>
+                                <div class="e-bridgy-bluesky-content" style="display:none">{{ content | stripBridgyLinks | stripPhotos | safe }}</div>
                             {% else %}
                                 {{ content | safe }}
                             {% endif %}

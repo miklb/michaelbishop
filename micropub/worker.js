@@ -1,9 +1,10 @@
 /**
- * Micropub endpoint for michaelbishop.me: text posts only.
+ * Micropub endpoint for michaelbishop.me.
  *
  * Takes a note, reply or article from a Micropub client, checks its IndieKey
  * access token, and commits a markdown file to main. Workers Builds and the
  * syndicate workflow take it from there, exactly as they do for QuickPost.
+ * Photos are uploaded first, to the media endpoint, and stored in R2: media.js.
  * Our own client is the static files in client/, served from the same address.
  *
  * The files must stay in step with scripts/new-note.js, scripts/new-article.js
@@ -11,6 +12,7 @@
  */
 
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+import { BadPhoto, findPhoto, MAX_UPLOAD_BYTES, storePhoto } from './media.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -24,6 +26,7 @@ const CONFIG = {
   ],
   'post-types': [
     { type: 'note', name: 'Note' },
+    { type: 'photo', name: 'Photo' },
     { type: 'reply', name: 'Reply' },
     { type: 'article', name: 'Article' },
   ],
@@ -32,10 +35,10 @@ const CONFIG = {
 // Micropub says to ignore properties we don't know, but quietly dropping one
 // of these would publish something other than what was asked for.
 const UNSUPPORTED = [
-  'photo', 'video', 'audio', 'like-of', 'repost-of', 'bookmark-of', 'rsvp', 'checkin',
+  'video', 'audio', 'like-of', 'repost-of', 'bookmark-of', 'rsvp', 'checkin',
 ];
 
-const REQUIRED_SETTINGS = ['ME', 'ENDPOINT', 'ISSUER', 'JWKS_URL', 'GITHUB_REPO', 'GITHUB_TOKEN', 'TIME_ZONE'];
+const REQUIRED_SETTINGS = ['ME', 'ENDPOINT', 'ISSUER', 'JWKS_URL', 'GITHUB_REPO', 'GITHUB_TOKEN', 'TIME_ZONE', 'MEDIA', 'IMAGES'];
 
 class MicropubError extends Error {
   constructor(status, code, description) {
@@ -74,11 +77,11 @@ async function handle(request, env) {
   }
 
   const url = new URL(request.url);
+  const headerToken = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (url.pathname === new URL(mediaEndpoint(env)).pathname) return handleUpload(request, headerToken, env);
   if (url.pathname !== new URL(env.ENDPOINT).pathname) {
     throw new MicropubError(404, 'not_found', 'Not found');
   }
-
-  const headerToken = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
 
   if (request.method === 'GET') {
     await authorize(headerToken, env);
@@ -99,15 +102,36 @@ async function handle(request, env) {
   claims ||= await authorize(bodyToken, env);
 
   if (action !== 'create') throw badRequest(`"${action}" is not supported yet`);
-  if (!claims.scope.split(' ').includes('create')) {
-    throw new MicropubError(403, 'insufficient_scope', 'This token does not have the "create" scope');
-  }
+  requireScope(claims, 'create');
 
   const location = await createPost(properties, env);
   // Accepted, not Created: the page exists once the site has rebuilt, about a
   // minute from now.
   return new Response(null, { status: 202, headers: { Location: location } });
 }
+
+// https://micropub.spec.indieweb.org/#media-endpoint
+async function handleUpload(request, token, env) {
+  if (request.method !== 'POST') throw new MicropubError(405, 'invalid_request', 'Use POST');
+  requireScope(await authorize(token, env), 'create', 'media');
+
+  const tooLarge = new MicropubError(413, 'invalid_request', 'That photo is over 20 MB');
+  // A little over, for what surrounds the file in the request.
+  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES + 10_000) throw tooLarge;
+  const file = (await request.formData().catch(() => null))?.get('file');
+  if (!file || typeof file === 'string') throw badRequest('Send the photo as a form field named "file"');
+  if (file.size > MAX_UPLOAD_BYTES) throw tooLarge;
+
+  try {
+    return new Response(null, { status: 201, headers: { Location: await storePhoto(file, env) } });
+  } catch (error) {
+    if (error instanceof BadPhoto) throw badRequest(error.message);
+    console.error('Could not store a photo:', error?.message);
+    throw new MicropubError(502, 'server_error', 'The photo could not be stored. Try again.');
+  }
+}
+
+const mediaEndpoint = (env) => new URL('/media', env.ENDPOINT).href;
 
 // --- Access tokens ---------------------------------------------------------
 
@@ -156,13 +180,20 @@ async function authorize(token, env) {
   return claims;
 }
 
+function requireScope(claims, ...anyOf) {
+  const scopes = claims.scope.split(' ');
+  if (!anyOf.some((scope) => scopes.includes(scope))) {
+    throw new MicropubError(403, 'insufficient_scope', `This token does not have the "${anyOf[0]}" scope`);
+  }
+}
+
 // --- Requests --------------------------------------------------------------
 
 async function answerQuery(params, env) {
   const q = params.get('q');
   // Not part of Micropub. Our client uses it to tell when a post is up.
   if (q === 'live') return Response.json({ live: await isLive(params.get('url') ?? '', env) });
-  if (q === 'config') return Response.json(CONFIG);
+  if (q === 'config') return Response.json({ ...CONFIG, 'media-endpoint': mediaEndpoint(env) });
   if (Object.hasOwn(CONFIG, q)) return Response.json({ [q]: CONFIG[q] });
   throw badRequest(`The query "${q ?? ''}" is not supported`);
 }
@@ -177,7 +208,7 @@ async function isLive(url, env) {
 // Both body formats end up as { property: [values] }, the microformats2 shape.
 async function readBody(request) {
   if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
-    throw new MicropubError(413, 'invalid_request', 'Too large. Photos are not supported yet.');
+    throw new MicropubError(413, 'invalid_request', 'Too large. Send photos to the media endpoint.');
   }
 
   const type = request.headers.get('content-type') ?? '';
@@ -208,7 +239,7 @@ async function readForm(request) {
   for (const [key, value] of form) {
     if (typeof value !== 'string') {
       if (value.size === 0) continue; // an empty file input
-      throw badRequest('File uploads are not supported yet');
+      throw badRequest('Send photos to the media endpoint first');
     }
     (properties[key.replace(/\[\]$/, '')] ??= []).push(value);
   }
@@ -235,7 +266,8 @@ async function createPost(properties, env) {
   if (!['', 'public'].includes(first('visibility'))) throw badRequest('Only public posts are supported');
 
   const content = first('content');
-  if (!content) throw badRequest('The post has no content');
+  const photos = await readPhotos(properties, env);
+  if (!content && photos.length === 0) throw badRequest('The post has no content');
 
   const replyTo = first('in-reply-to');
   if (replyTo && !/^https?:$/.test(URL.parse(replyTo)?.protocol)) throw badRequest('in-reply-to is not a web address');
@@ -260,6 +292,7 @@ async function createPost(properties, env) {
       title,
       content,
       replyTo,
+      photos,
       date: time.iso,
       summary: first('summary'),
       categories: (properties.category ?? []).map(text).filter(Boolean),
@@ -277,6 +310,22 @@ async function createPost(properties, env) {
   throw badRequest(`A post already exists at ${dir}/${slugs.at(-1)}`);
 }
 
+// Clients send a description as { value, alt }, or in a list beside the photos.
+async function readPhotos(properties, env) {
+  const alts = properties['mp-photo-alt'] ?? [];
+  const photos = (properties.photo ?? []).map((photo, i) => ({ url: text(photo), alt: text(photo?.alt ?? alts[i]) }));
+  return Promise.all(
+    photos
+      .filter(({ url }) => url)
+      .map(async ({ url, alt }) => {
+        const found = await findPhoto(url, env);
+        if (!found) throw badRequest(`Send photos to the media endpoint first. This is not one of them: ${url}`);
+        if (!alt) throw badRequest('Every photo needs alt text');
+        return { ...found, alt };
+      }),
+  );
+}
+
 // JSON clients may send { html } or { value } for content, or a whole h-cite
 // for in-reply-to.
 function text(value) {
@@ -284,7 +333,7 @@ function text(value) {
   return text(value?.html ?? value?.value ?? value?.properties?.url?.[0] ?? '');
 }
 
-export function postFile({ kind, slug, title, content, replyTo, date, summary, categories, targets }) {
+export function postFile({ kind, slug, title, content, replyTo, photos, date, summary, categories, targets }) {
   // JSON strings are valid YAML, so any text is safe here.
   const yaml = JSON.stringify;
   const lines = [];
@@ -299,6 +348,12 @@ export function postFile({ kind, slug, title, content, replyTo, date, summary, c
 
   const tags = kind === 'reply' ? categories : [kind, ...categories];
   if (tags.length > 0) lines.push('tags:', ...tags.map((tag) => `  - ${yaml(tag)}`));
+
+  // The shape every photo on the site has: see _config/photos.js.
+  if (photos.length > 0) lines.push('photos:');
+  for (const { id, width, height, alt } of photos) {
+    lines.push(`  - id: ${yaml(id)}`, `    width: ${width}`, `    height: ${height}`, `    alt: ${yaml(alt)}`);
+  }
 
   if (kind === 'article') {
     // metagen writes these into attributes unescaped.

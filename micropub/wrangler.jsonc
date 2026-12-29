@@ -5,6 +5,10 @@
   "main": "worker.js",
   // Our own client. Requests that match a file get it; the rest go to worker.js.
   "assets": { "directory": "./client" },
+  // Photos. The bucket is public at media.michaelbishop.me: _config/photos.js.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "michaelbishop-media" }],
+  // Resizes them, once each, at upload.
+  "images": { "binding": "IMAGES" },
   "compatibility_date": "2026-04-01",
   "workers_dev": false,
   "preview_urls": false,

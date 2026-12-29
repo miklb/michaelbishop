@@ -11,6 +11,7 @@ import markdownItFootnote from "markdown-it-footnote";
 import metagen from 'eleventy-plugin-metagen';
 
 import pluginFilters from "./_config/filters.js";
+import pluginPhotos from "./_config/photos.js";
 import pluginUnfurl, { processUnfurlForRSS } from "./_config/unfurl.js";
 
 // Add markdown-it configuration with footnotes
@@ -207,6 +208,7 @@ export default async function(eleventyConfig) {
 
 	eleventyConfig.addPlugin(pluginFilters);
 	eleventyConfig.addPlugin(pluginUnfurl);
+	eleventyConfig.addPlugin(pluginPhotos);
 
     // Stamp the deployed commit so CI can tell when a new build is actually
     // serving. A changed post's URL returns 200 from the *previous* build

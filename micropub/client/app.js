@@ -1,6 +1,8 @@
 import { accessToken, finishSignIn, isSignedIn, SignedOut, signOut, startSignIn } from './auth.js';
+import { forgetPicture, keepPicture, recallPicture, shrink } from './photos.js';
 
 const ENDPOINT = '/micropub';
+const MEDIA_ENDPOINT = '/media';
 const POLL_EVERY = 5_000;
 const GIVE_UP_AFTER = 5 * 60_000;
 
@@ -28,6 +30,9 @@ function saveDraft(changes) {
   localStorage.setItem('draft', JSON.stringify(draft));
 }
 
+// Changed since the last try, so it is a new post with a new time.
+const edited = () => saveDraft({ published: undefined });
+
 function showKind() {
   form.dataset.kind = kind.value;
   // Disabled fields are neither checked nor sent.
@@ -45,9 +50,8 @@ form.addEventListener('input', () => {
     ...Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.value])),
     fediverse: fediverse.checked,
     bluesky: bluesky.checked,
-    // Changed since the last try, so it is a new post with a new time.
-    published: undefined,
   });
+  edited();
 });
 
 // Return in a one-line field would otherwise publish the post.
@@ -56,6 +60,100 @@ form.addEventListener('keydown', (event) => {
   event.preventDefault();
   content.focus();
 });
+
+// --- Photos ----------------------------------------------------------------
+
+const photoList = document.querySelector('#photos');
+const photoInput = document.querySelector('#add-photos input');
+const photoTemplate = document.querySelector('#photo');
+
+// The draft lists them in order, as { id, alt, url }. The pictures stay on the
+// phone until the post is sent; url is set once the server has one, so trying
+// again doesn't send it twice.
+const photos = () => draft.photos ?? [];
+const pictures = new Map(); // id → Blob
+
+function showPhotos() {
+  for (const img of photoList.querySelectorAll('img')) URL.revokeObjectURL(img.src);
+  photoList.replaceChildren(
+    ...photos().map((photo) => {
+      const item = photoTemplate.content.cloneNode(true).firstElementChild;
+      item.querySelector('img').src = URL.createObjectURL(pictures.get(photo.id));
+      const alt = item.querySelector('.alt');
+      alt.value = photo.alt;
+      alt.addEventListener('input', () => (photo.alt = alt.value)); // the form's listener saves it
+      item.querySelector('.remove').addEventListener('click', () => {
+        forgetPicture(photo.id);
+        setPhotos(photos().filter((other) => other !== photo));
+      });
+      return item;
+    }),
+  );
+  content.required = photos().length === 0;
+}
+
+function setPhotos(changed) {
+  saveDraft({ photos: changed });
+  edited();
+  showPhotos();
+}
+
+async function addPhoto(file) {
+  const id = crypto.randomUUID();
+  const picture = await shrink(file);
+  pictures.set(id, picture);
+  await keepPicture(id, picture);
+  setPhotos([...photos(), { id, alt: '' }]);
+}
+
+async function restorePhotos() {
+  const found = await Promise.all(photos().map(({ id }) => recallPicture(id)));
+  const kept = photos().filter(({ id }, i) => found[i] && pictures.set(id, found[i]));
+  if (kept.length < photos().length) {
+    show('A photo in your draft was lost. Please add it again.');
+    message.classList.add('error');
+    saveDraft({ photos: kept });
+  }
+  showPhotos();
+}
+
+photoInput.addEventListener('change', async () => {
+  const files = [...photoInput.files];
+  photoInput.value = ''; // so that the same photo can be picked again
+  busy();
+  show('');
+  // One at a time: several full-size photos at once can exhaust a phone.
+  for (const file of files) {
+    try {
+      await addPhoto(file);
+    } catch (error) {
+      showError(error);
+    }
+  }
+  showSession();
+  photoList.querySelector('.alt:placeholder-shown')?.focus();
+});
+
+async function sendPhotos() {
+  let sent = 0;
+  const progress = () => photos().length > 0 && show(`Sending photos… ${sent} of ${photos().length}`);
+  progress();
+  // Lets the rest finish if one fails, so only that one is sent next time.
+  const results = await Promise.allSettled(
+    photos().map(async (photo) => {
+      if (!photo.url) {
+        const body = new FormData();
+        body.set('file', pictures.get(photo.id), 'photo.jpg');
+        photo.url = await locationOf(await micropub(MEDIA_ENDPOINT, { method: 'POST', body }));
+        saveDraft({});
+      }
+      sent++;
+      progress();
+    }),
+  );
+  const failure = results.find(({ status }) => status === 'rejected');
+  if (failure) throw failure.reason;
+}
 
 // --- Posting ---------------------------------------------------------------
 
@@ -70,17 +168,16 @@ form.addEventListener('submit', async (event) => {
   busy('Posting…');
   show('');
   try {
-    const response = await micropub(ENDPOINT, { method: 'POST', body: postBody() });
-    if (!response.ok) {
-      const { error_description: reason } = await response.json().catch(() => ({}));
-      if (response.status < 500) saveDraft({ published: undefined });
-      throw new Error(reason ?? `The server answered ${response.status}.`);
-    }
-    localStorage.setItem('publishing', JSON.stringify({ url: response.headers.get('location'), since: Date.now() }));
+    await sendPhotos();
+    const url = await locationOf(await micropub(ENDPOINT, { method: 'POST', body: postBody() }));
+    show('');
+    localStorage.setItem('publishing', JSON.stringify({ url, since: Date.now() }));
     // Start afresh, with both switches back on.
+    for (const { id } of photos()) forgetPicture(id);
     draft = {};
     localStorage.removeItem('draft');
     showDraft();
+    showPhotos();
     watch();
   } catch (error) {
     showError(error);
@@ -89,12 +186,24 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
+// The address of what was just sent, or an error saying why there isn't one.
+async function locationOf(response) {
+  if (response.ok) return response.headers.get('location');
+  const { error_description: reason } = await response.json().catch(() => ({}));
+  if (response.status < 500) edited();
+  throw new Error(reason ?? `The server answered ${response.status}.`);
+}
+
 function postBody() {
   const body = new URLSearchParams({ h: 'entry', content: content.value, published: draft.published });
   if (kind.value === 'reply') body.set('in-reply-to', replyTo.value.trim());
   if (kind.value === 'article') {
     body.set('name', title.value);
     if (summary.value.trim()) body.set('summary', summary.value);
+  }
+  for (const { url, alt } of photos()) {
+    body.append('photo[]', url);
+    body.append('mp-photo-alt[]', alt);
   }
   for (const target of [fediverse, bluesky]) {
     if (target.checked && !target.disabled) body.append('mp-syndicate-to[]', target.value);
@@ -173,7 +282,7 @@ function showError(error) {
 
 function busy(text) {
   form.inert = true; // no typing into a draft that is about to be cleared
-  button.textContent = text;
+  if (text) button.textContent = text;
 }
 
 function showSession() {
@@ -193,6 +302,7 @@ signOutButton.addEventListener('click', async () => {
 
 showDraft();
 showSession();
+restorePhotos();
 watch();
 try {
   if (location.search.includes('state=')) busy('Signing in…');

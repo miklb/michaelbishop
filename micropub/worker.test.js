@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import matter from 'gray-matter';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import sharp from 'sharp';
+import { addPhotos, MEDIA_URL, photosHtml } from '../_config/photos.js';
+import { stripMetadata } from './media.js';
 import worker, { localTime } from './worker.js';
 
 const env = {
@@ -13,7 +16,30 @@ const env = {
   GITHUB_REPO: 'miklb/michaelbishop',
   GITHUB_TOKEN: 'github-secret',
   TIME_ZONE: 'America/New_York',
+  MEDIA: {
+    head: async (key) => stored.get(key) ?? null,
+    put: async (key, body, options) => void stored.set(key, { body, ...options }),
+  },
+  // Cloudflare Images, as far as media.js uses it.
+  IMAGES: {
+    info: async (stream) => {
+      const { format, width, height } = await sharp(await read(stream)).metadata();
+      return { format: `image/${format}`, width, height };
+    },
+    input: (stream) => ({
+      transform: ({ width, height }) => ({
+        output: async ({ format, quality }) => {
+          if (imagesDown) throw new Error('9523');
+          const resized = sharp(await read(stream)).resize({ width, height, fit: 'inside', withoutEnlargement: true });
+          // Keeps the metadata, to show that media.js doesn't rely on this step.
+          const body = await resized.toFormat(format.split('/')[1], { quality }).keepMetadata().toBuffer();
+          return { response: () => new Response(body) };
+        },
+      }),
+    }),
+  },
 };
+const read = async (stream) => Buffer.from(await new Response(stream).arrayBuffer());
 
 const good = await generateKeyPair('RS256');
 const stranger = await generateKeyPair('RS256');
@@ -27,8 +53,10 @@ async function token(changes = {}, { key = good.privateKey, typ = 'at+jwt', exp 
 }
 
 // A stand-in for GitHub that refuses what the real one refuses.
-let files, commits, failures, livePages;
+let files, commits, failures, livePages, stored, imagesDown;
 beforeEach(() => {
+  stored = new Map();
+  imagesDown = false;
   livePages = new Set();
   files = new Map();
   commits = [];
@@ -223,7 +251,7 @@ test('an endpoint may be one of several in the token', async () => {
 
 test('what is not supported is refused, not half-published', async () => {
   const cases = [
-    [['content', 'x'], ['photo', 'https://example.com/a.jpg']],
+    [['content', 'x'], ['photo', 'https://example.com/a.jpg'], ['mp-photo-alt', 'Hotlinked']],
     [['like-of', 'https://example.com/']],
     [['content', 'x'], ['post-status', 'draft']],
     [['content', 'x'], ['visibility', 'private']],
@@ -239,7 +267,7 @@ test('what is not supported is refused, not half-published', async () => {
   assert.equal(files.size, 0);
 });
 
-test('file uploads are refused; multipart text is fine', async () => {
+test('files go to the media endpoint; multipart text is fine', async () => {
   const headers = { Authorization: `Bearer ${await token()}` };
   const form = new FormData();
   form.set('content', 'multipart');
@@ -248,6 +276,147 @@ test('file uploads are refused; multipart text is fine', async () => {
   assert.equal((await send({ method: 'POST', headers, body: form })).status, 400);
   const tooBig = await send({ method: 'POST', headers: { ...headers, 'Content-Length': '300000' }, body: form });
   assert.equal(tooBig.status, 413);
+});
+
+// --- Photos ---
+
+// Taken by a phone at a known place.
+const photo = ({ width = 3000, height = 2000, noise = false } = {}) => {
+  const image = noise
+    ? { create: { width, height, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 60 } } }
+    : { create: { width, height, channels: 3, background: '#567' } };
+  return sharp(image)
+    .jpeg({ quality: 95 })
+    .withExif({ IFD0: { Model: 'iPhone 17 Pro' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '27/1 57/1 0/1' } })
+    .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><city>Tampa</city></x:xmpmeta>')
+    .withIccProfile('p3')
+    .toBuffer();
+};
+
+async function upload(bytes, { auth, headers, name = 'file', method = 'POST' } = {}) {
+  const body = new FormData();
+  body.set(name, new Blob([bytes], { type: 'image/jpeg' }), 'IMG_0042.jpg');
+  const bearer = auth === undefined ? await token() : auth;
+  return worker.fetch(
+    new Request('https://micropub.michaelbishop.me/media', {
+      method,
+      headers: { ...(bearer && { Authorization: `Bearer ${bearer}` }), ...headers },
+      body: method === 'POST' ? body : undefined,
+    }),
+    env,
+  );
+}
+
+test('a photo is stored once in every size, with nothing about where or how it was taken', async () => {
+  const original = await photo();
+  assert.match(original.toString('latin1'), /iPhone/);
+  assert.ok((await sharp(original).metadata()).exif);
+
+  const response = await upload(original);
+  assert.equal(response.status, 201);
+  const url = response.headers.get('location');
+  assert.match(url, /^https:\/\/media\.michaelbishop\.me\/[0-9a-f]{20}\/full\.jpg$/);
+  const [folder] = url.slice(MEDIA_URL.length).split('/');
+  assert.deepEqual([...stored.keys()].sort(), ['1200.webp', '1800.webp', '400.webp', '800.webp', 'full.jpg'].map((f) => `${folder}/${f}`));
+  assert.equal([...stored.keys()].at(-1), `${folder}/full.jpg`); // written last
+
+  for (const [key, { body, httpMetadata }] of stored) {
+    const { width, exif, xmp, icc, format } = await sharp(body).metadata();
+    assert.equal(width, key.endsWith('full.jpg') ? 2400 : parseInt(key.split('/')[1], 10));
+    assert.equal(httpMetadata.contentType, `image/${format}`);
+    assert.match(httpMetadata.cacheControl, /immutable/);
+    // The rest are made from full.jpg, so what isn't in it can't be in them.
+    if (key.endsWith('full.jpg')) assert.deepEqual([exif, xmp], [undefined, undefined]);
+    assert.ok(icc, `${key} lost its colour profile`);
+    assert.doesNotMatch(Buffer.from(body).toString('latin1'), /iPhone|Tampa|GPS/);
+  }
+
+  const before = new Map(stored);
+  assert.equal((await upload(original)).headers.get('location'), url);
+  for (const [key, value] of stored) assert.equal(before.get(key), value); // not written again
+});
+
+test('small photos are not enlarged; detailed ones are kept small enough for Bluesky', async () => {
+  await upload(await photo({ width: 500, height: 900 }));
+  assert.deepEqual([...stored.keys()].map((key) => key.split('/')[1]), ['400.webp', 'full.jpg']);
+  assert.deepEqual([...stored.values()].at(-1).customMetadata, { width: '500', height: '900' });
+  stored.clear();
+  await upload(await photo({ width: 2400, height: 2400, noise: true }));
+  assert.ok([...stored.values()].at(-1).body.length <= 2_000_000);
+});
+
+test('uploads need a token, and a photo', async () => {
+  const small = await photo({ width: 300, height: 200 });
+  assert.equal((await upload(small, { auth: '' })).status, 401);
+  assert.equal((await upload(small, { auth: await token({ scope: 'read' }) })).status, 403);
+  assert.equal((await upload(small, { auth: await token({ scope: 'media' }) })).status, 201);
+  stored.clear();
+  assert.equal((await upload('<svg onload="alert(1)"/>')).status, 400);
+  assert.equal((await upload('not a photo')).status, 400);
+  assert.equal((await upload(small, { name: 'photo' })).status, 400);
+  assert.equal((await upload(small, { headers: { 'Content-Length': '30000000' } })).status, 413);
+  assert.equal((await upload(new Uint8Array(20_000_001))).status, 413);
+  assert.equal((await upload(small, { method: 'GET' })).status, 405);
+  imagesDown = true;
+  assert.equal((await upload(small)).status, 502);
+  assert.equal(stored.size, 0);
+});
+
+test('metadata is removed whatever the order, and only from a JPEG', async () => {
+  const jpeg = await photo({ width: 60, height: 40 });
+  const comment = Buffer.from([0xff, 0xfe, 0, 8, ...Buffer.from('at sea')]);
+  const clean = stripMetadata(new Uint8Array(Buffer.concat([jpeg.subarray(0, 2), comment, jpeg.subarray(2)])));
+  assert.doesNotMatch(Buffer.from(clean).toString('latin1'), /at sea|iPhone|Tampa|Exif/);
+  assert.deepEqual(await sharp(clean).raw().toBuffer(), await sharp(jpeg).raw().toBuffer()); // same picture
+  assert.throws(() => stripMetadata(new Uint8Array([0x89, 0x50, 0x4e, 0x47])));
+  assert.throws(() => stripMetadata(clean.subarray(0, 30)));
+});
+
+test('a post records its photos, with alt text sent either way', async () => {
+  const wide = (await upload(await photo())).headers.get('location');
+  const tall = (await upload(await photo({ width: 600, height: 800 }))).headers.get('location');
+  const [wideId, tallId] = [wide, tall].map((url) => url.split('/')[3]);
+  const expected = [
+    { id: wideId, width: 2400, height: 1600, alt: 'A "sheepshead": ink on paper' },
+    { id: tallId, width: 600, height: 800, alt: 'The dock' },
+  ];
+
+  await postForm([
+    ['content', 'Two'], ['mp-slug', 'form'],
+    ['photo[]', wide], ['photo[]', tall],
+    ['mp-photo-alt[]', expected[0].alt], ['mp-photo-alt[]', expected[1].alt],
+  ]);
+  assert.deepEqual(matter(files.get('content/notes/form.md')).data.photos, expected);
+
+  await postJson({
+    type: ['h-entry'],
+    properties: { 'mp-slug': ['json'], photo: [{ value: wide, alt: expected[0].alt }, { value: tall, alt: expected[1].alt }] },
+  });
+  assert.deepEqual(matter(files.get('content/notes/json.md')).data.photos, expected);
+
+  const html = photosHtml(expected);
+  assert.match(html, /alt="A &quot;sheepshead&quot;: ink on paper"/);
+  // Every size a page asks for is one that was stored.
+  for (const [address] of html.matchAll(/https:[^\s"]+/g)) assert.ok(stored.has(address.slice(MEDIA_URL.length)), address);
+});
+
+test('photos go between the text and the Bridgy links', () => {
+  const photos = [{ id: 'a', width: 4, height: 3, alt: 'A' }];
+  const order = (content) => addPhotos(content, photos).match(/Text|class="photos"|u-bridgy-fed|u-bridgy"/g);
+  const links = '<a class="u-bridgy-fed" href="https://fed.brid.gy/" hidden="from-humans"></a>\n<a class="u-bridgy" href="https://brid.gy/publish/bluesky"></a>\n';
+  assert.deepEqual(order(`Text\n\n${links}`), ['Text', 'class="photos"', 'u-bridgy-fed', 'u-bridgy"']);
+  assert.deepEqual(order(links), ['class="photos"', 'u-bridgy-fed', 'u-bridgy"']);
+  assert.deepEqual(order('Text'), ['Text', 'class="photos"']);
+});
+
+test('a photo without alt text is refused, and stops the build', async () => {
+  const url = (await upload(await photo({ width: 300, height: 200 }))).headers.get('location');
+  assert.equal((await postForm([['content', 'x'], ['photo', url]])).status, 400);
+  assert.equal((await postForm([['content', 'x'], ['photo[]', url], ['photo[]', url], ['mp-photo-alt[]', 'One']])).status, 400);
+  const response = await postJson({ type: ['h-entry'], properties: { photo: [{ value: url, alt: ' ' }] } });
+  assert.match((await response.json()).error_description, /alt text/);
+  assert.equal(files.size, 0);
+  assert.throws(() => photosHtml([{ id: 'a', width: 1, height: 1, alt: '' }]), /alt text/);
 });
 
 test('GitHub trouble is reported, and a race is retried', async () => {
@@ -264,7 +433,7 @@ test('queries need a token', async () => {
   assert.equal((await get('config')).status, 401);
   const config = await (await get('config', await token())).json();
   assert.equal(config['syndicate-to'].length, 2);
-  assert.equal(config['media-endpoint'], undefined);
+  assert.equal(config['media-endpoint'], 'https://micropub.michaelbishop.me/media');
   assert.deepEqual(Object.keys(await (await get('syndicate-to', await token())).json()), ['syndicate-to']);
   assert.equal((await get('constructor', await token())).status, 400);
 });
