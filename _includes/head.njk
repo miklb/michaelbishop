@@ -17,8 +17,11 @@
     <link rel="self" href="{{ site.url }}" type="text/html"/>
     <link rel="feed" href="/" type="text/html" title="Bytes of Michael Bishop"/>
     <link rel="preconnect" href="https://latestearworm.com" crossorigin="crossorigin"/>
-    <link rel="authorization_endpoint" href="https://indieauth.com/auth">
-    <link rel="token_endpoint" href="https://tokens.indieauth.com/token">
+    <link rel="indieauth-metadata" href="https://indiekey.id/.well-known/oauth-authorization-server/s/fk061yx5rpmmt6se">
+    {# For apps that don't read indieauth-metadata yet; indieauth.com uses the first one to pass sign-ins on. #}
+    <link rel="authorization_endpoint" href="https://indiekey.id/s/fk061yx5rpmmt6se/auth">
+    <link rel="token_endpoint" href="https://indiekey.id/token">
+    <link rel="micropub" href="https://micropub.michaelbishop.me/micropub">
 
   {% endif %}
   <link rel="me" href="https://github.com/miklb">

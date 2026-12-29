@@ -12,9 +12,8 @@
     // Must match the home page's <link rel="micropub"> exactly: IndieKey puts
     // that URL in each token's "aud".
     "ENDPOINT": "https://micropub.michaelbishop.me/micropub",
-    // https://indiekey.id/s/SITE_ID/ from IndieKey > Resource servers. Every
-    // request is refused while this is empty.
-    "ISSUER": "",
+    // This site's issuer, from the indieauth-metadata link on the home page.
+    "ISSUER": "https://indiekey.id/s/fk061yx5rpmmt6se/",
     "JWKS_URL": "https://indiekey.id/jwks",
     "GITHUB_REPO": "miklb/michaelbishop",
     "TIME_ZONE": "America/New_York"

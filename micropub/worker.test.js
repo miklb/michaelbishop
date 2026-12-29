@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import matter from 'gray-matter';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -246,4 +247,18 @@ test('times are local, across daylight saving', () => {
   assert.equal(localTime(new Date('2026-07-01T03:05:09Z'), 'America/New_York').iso, '2026-06-30T23:05:09-04:00');
   assert.equal(localTime(new Date('2026-12-29T05:05:09Z'), 'America/New_York').iso, '2026-12-29T00:05:09-05:00');
   assert.equal(localTime(new Date('2026-12-29T05:05:09Z'), 'UTC').iso, '2026-12-29T05:05:09+00:00');
+});
+
+test('the home page and the Worker name the same endpoint and issuer', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const head = read('../_includes/head.njk');
+  const setting = (name) => read('wrangler.jsonc').match(new RegExp(`"${name}": "([^"]*)"`))[1];
+  const link = (rel) => head.match(new RegExp(`rel="${rel}" href="([^"]*)"`))[1];
+  assert.equal(link('micropub'), setting('ENDPOINT'));
+  // https://host/s/ID/ <-> https://host/.well-known/oauth-authorization-server/s/ID
+  const issuer = new URL(setting('ISSUER'));
+  assert.equal(
+    link('indieauth-metadata'),
+    `${issuer.origin}/.well-known/oauth-authorization-server${issuer.pathname.replace(/\/$/, '')}`,
+  );
 });

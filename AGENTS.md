@@ -67,7 +67,7 @@ Git-based: write markdown → commit to `main` → **Cloudflare Workers Builds**
   - Sign-in is **IndieKey** (indieauth.com is deprecated). The Worker verifies
     IndieKey's signed tokens itself, so `ENDPOINT` in `micropub/wrangler.jsonc`
     must equal the home page's `rel="micropub"` link exactly, and `ISSUER` must
-    be set or it refuses every request.
+    match its `rel="indieauth-metadata"` link. A test checks both.
   - Secret: `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write):
     `npx wrangler secret put GITHUB_TOKEN --config micropub/wrangler.jsonc`.
   - It doesn't use `@benjifs/micropub`, which can't verify those tokens, logs
