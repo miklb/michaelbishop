@@ -103,10 +103,19 @@ async function lookUp() {
   if (!title.value.trim()) return title.focus();
   await whileBusy('Looking it up…', async () => {
     const found = await search(title.value);
-    results.replaceChildren(...found.map(resultItem));
+    results.replaceChildren(...(found.length > 1 ? found.map(resultItem) : []));
     if (found.length === 0) show('Wikidata has nothing by that name. You can fill it in yourself.');
+    if (found.length === 1) await fillIn(found[0]);
   });
   results.querySelector('button')?.focus();
+}
+
+async function fillIn(result) {
+  const { medium: type, title: name, year: released, ...found } = await details(result);
+  results.replaceChildren();
+  saveDraft({ medium: type, title: name, year: released, season: '', found });
+  edited();
+  showDraft();
 }
 
 function resultItem(result) {
@@ -116,13 +125,7 @@ function resultItem(result) {
   pick.type = 'button';
   about.textContent = result.about;
   pick.append(result.title, about);
-  pick.addEventListener('click', () => whileBusy('Getting the details…', async () => {
-    const { medium: type, title: name, year: released, ...found } = await details(result);
-    results.replaceChildren();
-    saveDraft({ medium: type, title: name, year: released, season: '', found });
-    edited();
-    showDraft();
-  }));
+  pick.addEventListener('click', () => whileBusy('Getting the details…', () => fillIn(result)));
   item.append(pick);
   return item;
 }

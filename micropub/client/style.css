@@ -123,8 +123,11 @@ textarea { flex: 1; min-block-size: 10rem; resize: none; field-sizing: content; 
 .lookup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 1.25rem; border-block-end: 1px solid var(--rule); }
 .lookup button { min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: var(--brand); }
 #by { color: var(--text2); font-size: 1.125rem; }
+#which { flex: 0 0 100%; padding-block-end: 0.625rem; font-size: 1.125rem; }
+#which:has(+ :empty) { display: none; }
 #results { flex: 0 0 100%; padding: 0; list-style: none; }
-#results button { inline-size: 100%; padding-block: 0.625rem; border-block-start: 1px solid var(--rule); color: var(--text1); font: inherit; letter-spacing: 0; line-height: 1.3; text-align: start; }
+#results button { position: relative; inline-size: 100%; padding-block: 0.625rem; padding-inline-end: 2rem; border-block-start: 1px solid var(--rule); color: var(--text1); font: inherit; letter-spacing: 0; line-height: 1.3; text-align: start; }
+#results button::after { content: '→' / ''; position: absolute; inset-inline-end: 0; inset-block-start: 0.625rem; color: var(--brand); }
 #results button:focus { outline: 0; }
 #results button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 #results small { display: block; color: var(--text2); font-size: 1rem; }
